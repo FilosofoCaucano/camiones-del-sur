@@ -1,0 +1,59 @@
+{
+  "_comment": "Tipos de carga. weight ahora IMPORTA de verdad: afecta aceleración, frenado, giro y consumo (antes solo servía de filtro). fragile sube el castigo por conducir mal. base_reward es el pago antes de la distancia.",
+  "cargo": [
+    {
+      "id": "electronicos",
+      "name": "Electrónicos",
+      "weight": 5,
+      "base_reward": 300,
+      "time_limit": 30,
+      "fragile": 1.8,
+      "color": [0.55, 0.75, 0.95]
+    },
+    {
+      "id": "alimentos",
+      "name": "Alimentos",
+      "weight": 10,
+      "base_reward": 200,
+      "time_limit": 20,
+      "fragile": 1.2,
+      "color": [0.85, 0.65, 0.30]
+    },
+    {
+      "id": "madera",
+      "name": "Madera",
+      "weight": 20,
+      "base_reward": 400,
+      "time_limit": 40,
+      "fragile": 0.6,
+      "color": [0.55, 0.35, 0.18]
+    },
+    {
+      "id": "mineria",
+      "name": "Minería",
+      "weight": 30,
+      "base_reward": 600,
+      "time_limit": 50,
+      "fragile": 0.4,
+      "color": [0.45, 0.45, 0.50]
+    },
+    {
+      "id": "combustible",
+      "name": "Combustible",
+      "weight": 25,
+      "base_reward": 750,
+      "time_limit": 45,
+      "fragile": 2.5,
+      "color": [0.90, 0.30, 0.20]
+    },
+    {
+      "id": "maquinaria",
+      "name": "Maquinaria pesada",
+      "weight": 40,
+      "base_reward": 900,
+      "time_limit": 60,
+      "fragile": 0.5,
+      "color": [0.30, 0.55, 0.40]
+    }
+  ]
+}

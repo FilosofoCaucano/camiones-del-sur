@@ -1,0 +1,71 @@
+{
+  "_comment": "Mejoras del taller. cost_multiplier es lo que sube el precio por nivel. max_level acota la progresión (antes se podía subir infinito).",
+  "upgrades": [
+    {
+      "id": "capacity",
+      "name": "Capacidad de carga",
+      "description": "Permite aceptar cargas más pesadas.",
+      "base_cost": 300,
+      "cost_multiplier": 1.6,
+      "max_level": 6,
+      "effect": "capacity",
+      "increment": 10,
+      "unit": "t"
+    },
+    {
+      "id": "engine",
+      "name": "Motor",
+      "description": "Sube la velocidad máxima y la aceleración.",
+      "base_cost": 250,
+      "cost_multiplier": 1.6,
+      "max_level": 6,
+      "effect": "engine",
+      "increment": 4.0,
+      "unit": "u/s"
+    },
+    {
+      "id": "fuel_efficiency",
+      "name": "Eficiencia de combustible",
+      "description": "Reduce el gasto de gasolina por kilómetro.",
+      "base_cost": 200,
+      "cost_multiplier": 1.55,
+      "max_level": 5,
+      "effect": "fuel_efficiency",
+      "increment": 0.10,
+      "unit": "%"
+    },
+    {
+      "id": "tank",
+      "name": "Depósito ampliado",
+      "description": "Aumenta los litros que caben en el tanque.",
+      "base_cost": 260,
+      "cost_multiplier": 1.5,
+      "max_level": 5,
+      "effect": "tank",
+      "increment": 25.0,
+      "unit": "L"
+    },
+    {
+      "id": "brakes",
+      "name": "Frenos reforzados",
+      "description": "Frena antes, sobre todo cargado.",
+      "base_cost": 220,
+      "cost_multiplier": 1.5,
+      "max_level": 4,
+      "effect": "brakes",
+      "increment": 6.0,
+      "unit": ""
+    },
+    {
+      "id": "chassis",
+      "name": "Chasis reforzado",
+      "description": "El camión aguanta más golpes y se desgasta menos.",
+      "base_cost": 340,
+      "cost_multiplier": 1.6,
+      "max_level": 4,
+      "effect": "chassis",
+      "increment": 0.18,
+      "unit": "%"
+    }
+  ]
+}

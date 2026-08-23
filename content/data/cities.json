@@ -1,0 +1,68 @@
+{
+  "_comment": "Ciudades del mapa. pos = [X, Y, Z] en unidades del mundo; Y siempre 0. Z NEGATIVO = norte (costa caribe), Z positivo = sur. color = RGB en floats 0.0-1.0 (ojo: ursina 8 usa 0-1, no 0-255). services define qué se puede hacer al llegar.",
+  "cities": [
+    {
+      "id": "bogota",
+      "name": "Bogotá",
+      "pos": [0, 0, 0],
+      "color": [0.25, 0.50, 0.90],
+      "size": 1.0,
+      "fuel_price": 2.0,
+      "services": ["fuel", "repair", "shop"]
+    },
+    {
+      "id": "medellin",
+      "name": "Medellín",
+      "pos": [260, 0, -190],
+      "color": [0.90, 0.35, 0.20],
+      "size": 0.9,
+      "fuel_price": 2.1,
+      "services": ["fuel", "repair", "shop"]
+    },
+    {
+      "id": "cali",
+      "name": "Cali",
+      "pos": [-150, 0, 230],
+      "color": [0.25, 0.80, 0.35],
+      "size": 0.9,
+      "fuel_price": 1.9,
+      "services": ["fuel", "repair", "shop"]
+    },
+    {
+      "id": "barranquilla",
+      "name": "Barranquilla",
+      "pos": [390, 0, -360],
+      "color": [0.90, 0.75, 0.10],
+      "size": 0.8,
+      "fuel_price": 2.3,
+      "services": ["fuel", "repair"]
+    },
+    {
+      "id": "cartagena",
+      "name": "Cartagena",
+      "pos": [-200, 0, -320],
+      "color": [0.65, 0.25, 0.85],
+      "size": 0.8,
+      "fuel_price": 2.2,
+      "services": ["fuel", "repair"]
+    }
+  ],
+
+  "_routes_comment": "Carreteras explícitas entre ciudades. Antes se generaban TODAS las parejas (10 carreteras cruzándose por todas partes). Ahora es una red de verdad que puedes editar.",
+  "routes": [
+    ["bogota", "medellin"],
+    ["bogota", "cali"],
+    ["cali", "medellin"],
+    ["medellin", "cartagena"],
+    ["medellin", "barranquilla"],
+    ["cartagena", "barranquilla"]
+  ],
+
+  "_stations_comment": "Gasolineras en carretera. Antes NO existía forma de repostar y la partida moría a los ~8 minutos.",
+  "fuel_stations": [
+    { "id": "est_norte",   "name": "El Alto",    "pos": [180, 0, -280], "fuel_price": 2.4 },
+    { "id": "est_centro",  "name": "La Mesa",    "pos": [140, 0, -90],  "fuel_price": 2.2 },
+    { "id": "est_sur",     "name": "Río Verde",  "pos": [-90, 0, 130],  "fuel_price": 2.1 },
+    { "id": "est_oeste",   "name": "Puerto Sol", "pos": [-210, 0, -110],"fuel_price": 2.3 }
+  ]
+}
