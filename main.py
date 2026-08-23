@@ -1,112 +1,72 @@
 """
 Camiones Del Sur 3D
 ===================
-Para jugar:  python main.py
+Simulador de transporte por carretera.
+
+    python main.py
 
 Controles
 ---------
-W / Flecha arriba   : acelerar
-S / Flecha abajo    : frenar / marcha atrás
-A / Flecha izquierda: girar a la izquierda
-D / Flecha derecha  : girar a la derecha
-R (cerca de ciudad) : reparar camión ($50)
-B / ESPACIO         : abrir/cerrar tienda de mejoras
-ESC                 : salir
+  W / flecha arriba     acelerar
+  S / flecha abajo      frenar y marcha atrás
+  A / D                 girar
+  SHIFT                 freno de mano
+  C                     cambiar de cámara (persecución / lejana / cabina)
+  F                     repostar (parado en una gasolinera)
+  R                     reparar (parado en un taller)
+  T                     abrir el taller de mejoras
+  J                     ver los encargos disponibles
+  K                     abandonar el encargo actual (con multa)
+  F5                    guardar
+  ESC                   pausa
+
+Este archivo solo arranca el juego. Toda la lógica vive en:
+
+  core/      bus de eventos, escenas, contexto, guardado, aplicación
+  domain/    reglas puras, sin ursina — es lo que cubren los tests
+  systems/   una mecánica por archivo (conducción, gasolina, daño, encargos)
+  world/     lo que se ve en 3D
+  ui/        HUD y paneles
+  content/   ciudades, cargas y mejoras en JSON, editables sin programar
+
+Para añadir contenido no hace falta tocar código: edita los archivos de
+content/data/. Para añadir una mecánica, crea un sistema en systems/ y
+regístralo en scenes/drive_scene.py.
 """
-import math
+from __future__ import annotations
 
-from ursina import *
-
-from config.settings import WINDOW_TITLE, WINDOW_WIDTH, WINDOW_HEIGHT
-from data.cities import CITIES_INFO
-from entities.truck import Truck
-from entities.environment import Environment
-from game.state import GameState
-from game.jobs import create_job
-from graphics.camera import TruckCamera
-from graphics.hud import HUD
-from graphics.shop import ShopUI
+import sys
 
 
-# ---------------------------------------------------------------------------
-# Inicializar Ursina
-# ---------------------------------------------------------------------------
-app = Ursina(title=WINDOW_TITLE, borderless=False,
-             size=(WINDOW_WIDTH, WINDOW_HEIGHT))
-window.exit_button.visible = False
+def main() -> int:
+    try:
+        from content.loader import ContentError
+    except ImportError:
+        print("No se encuentran los módulos del juego. "
+              "Ejecuta main.py desde la carpeta del proyecto.")
+        return 1
+
+    try:
+        from core.app import Game
+    except ImportError as e:
+        print(f"Falta una dependencia: {e}")
+        print("Instálalas con:  pip install -r requirements.txt")
+        return 1
+
+    try:
+        game = Game()
+    except ContentError as e:
+        # Un JSON mal escrito se explica en claro, no como un KeyError pelado.
+        print("=" * 70)
+        print("ERROR EN LOS ARCHIVOS DE CONTENIDO")
+        print("=" * 70)
+        print(e)
+        print("=" * 70)
+        return 1
+
+    game.run()
+    return 0
 
 
-# ---------------------------------------------------------------------------
-# Crear mundo y objetos
-# ---------------------------------------------------------------------------
-state = GameState()
-env   = Environment()
-
-start_city = CITIES_INFO["Bogotá"]
-truck = Truck(position=Vec3(*start_city["pos"]), state=state)
-state.current_job = create_job(state.truck_capacity)
-
-# Llevar el camión a la ciudad de inicio del primer trabajo
-sp = state.current_job["start_pos"]
-truck.teleport(sp[0], sp[2])
-
-cam_ctrl = TruckCamera(truck)
-hud      = HUD(state)
-shop_ui  = ShopUI(state, truck, cam_ctrl)
-
-
-# ---------------------------------------------------------------------------
-# Controlador central del juego
-# ---------------------------------------------------------------------------
-class GameManager(Entity):
-
-    def update(self):
-        cam_ctrl.follow()
-        hud.refresh(truck)
-
-        if state.mode == "shop":
-            shop_ui.refresh_prices()
-            return
-
-        # ---- Lógica de juego ----
-        job = state.current_job
-        if job and not job["delivered"]:
-            job["timer"] -= time.dt
-            if job["timer"] <= 0:
-                self._new_job()
-                return
-
-        # Chequear llegada a destino
-        if job and not job["delivered"]:
-            end = job["end_pos"]
-            dist = math.sqrt((truck.x - end[0])**2 + (truck.z - end[2])**2)
-            if dist < 30:
-                bonus = int(job["timer"] / job["max_timer"] * job["reward"])
-                state.money += job["reward"] + bonus
-                job["delivered"] = True
-                self._new_job()
-
-        # Reparar camión (tecla R cerca de una ciudad)
-        if held_keys['r']:
-            for info in CITIES_INFO.values():
-                cx, _, cz = info["pos"]
-                if math.sqrt((truck.x - cx)**2 + (truck.z - cz)**2) < 35:
-                    state.repair_truck()
-                    break
-
-    def input(self, key):
-        if key in ('space', 'b'):
-            shop_ui.toggle()
-        if key == 'escape':
-            application.quit()
-
-    def _new_job(self):
-        state.current_job = create_job(state.truck_capacity)
-        sp = state.current_job["start_pos"]
-        truck.teleport(sp[0], sp[2])
-
-
-game_manager = GameManager()
-
-# ---------------------------------------------------------------------------
-app.run()
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,200 @@
+"""
+Escena de conducción
+====================
+Monta el mundo, los sistemas y la interfaz, y los conecta.
+
+Compárese con el `GameManager.update` original, que en un solo bloque
+mezclaba: temporizador del encargo, detección de entrega, pago, reparación
+por tecla y cambio de trabajo. Aquí esta escena **no contiene reglas de
+juego**: solo crea las piezas, reparte el frame y traduce teclas a acciones.
+Las reglas viven cada una en su sistema.
+"""
+from __future__ import annotations
+
+from ursina import Entity, application, camera, color, destroy
+
+from core.context import create_context
+from core.events import Events
+from core.scene import Scene
+from systems.base import SystemRunner
+from systems.damage import DamageSystem
+from systems.driving import DrivingSystem
+from systems.fuel import FuelSystem
+from systems.jobs import JobSystem
+from systems.services import ServiceSystem
+from ui.hud import HUD
+from ui.jobboard import JobBoardPanel
+from ui.pause import PausePanel
+from ui.shop import ShopPanel
+from world.builder import WorldBuilder
+from world.camera_rig import CameraRig
+from world.truck_view import TruckView
+
+
+class DriveScene(Scene):
+    name = "drive"
+
+    def on_enter(self, load_save: bool = False, **kwargs) -> None:
+        app = self.app
+
+        # --- Partida ---
+        self.ctx = create_context(app.config, app.content, app.bus)
+        app.ctx = self.ctx
+
+        # --- Mundo ---
+        self.world = WorldBuilder(app.content, app.config)
+        self.truck_view = TruckView(self.ctx.truck)
+        self.camera_rig = CameraRig(self.ctx.truck, app.config.camera)
+
+        # --- Sistemas: el orden importa (input -> física -> consecuencias) ---
+        self.job_system = JobSystem()
+        self.service_system = ServiceSystem()
+        self.systems = SystemRunner(self.ctx, [
+            DrivingSystem(),
+            FuelSystem(),
+            DamageSystem(),
+            self.job_system,
+            self.service_system,
+        ])
+
+        # --- Posición inicial ---
+        if load_save and app.saves.load(self.ctx):
+            self.ctx.bus.emit(Events.NOTIFY, text="Partida cargada", kind="good")
+        else:
+            start = app.content.city_list()[0]
+            self.ctx.truck.place_at(start.x, start.z + 40, 0.0)
+            self.ctx.truck.face_towards(start.x, start.z)
+
+        self.systems.start()
+
+        # --- Interfaz ---
+        self.hud = HUD(self.ctx)
+        self.shop = ShopPanel(self.ctx)
+        self.jobboard = JobBoardPanel(self.ctx, self.job_system)
+        self.pause = PausePanel(
+            self.ctx,
+            on_resume=self._resume,
+            on_save=self._save_game,
+            on_menu=lambda: self.app.scenes.go_to("menu"),
+            on_quit=self.app.quit,
+        )
+        self.panels = [self.shop, self.jobboard, self.pause]
+
+        self._game_over_sub = self.ctx.bus.on(Events.FUEL_EMPTY, self._check_stuck)
+        self.ctx.bus.emit(Events.GAME_STARTED)
+
+        self.truck_view.sync()
+        self.camera_rig.update(0.0)
+
+    # ------------------------------------------------------------------
+    def on_update(self, dt: float) -> None:
+        # dt disparatado (arrastrar la ventana, un pico de carga) rompería la
+        # física con un salto enorme. Se acota.
+        dt = min(dt, 0.05)
+
+        # En pausa el mundo sigue montado pero el tiempo no corre.
+        if self.pause.is_open:
+            self.pause.refresh()
+            return
+
+        self.systems.update(dt)
+        self.truck_view.sync(dt)
+        self.camera_rig.update(dt)
+
+        self.shop.service_point = self.service_system.current
+        self.hud.update(dt, self.service_system.current)
+
+        for panel in self.panels:
+            if panel.is_open:
+                panel.refresh()
+
+    # ------------------------------------------------------------------
+    def on_input(self, key: str) -> None:
+        ctx = self.ctx
+
+        if key == "escape":
+            abierto = next((p for p in self.panels if p.is_open), None)
+            if abierto:
+                abierto.close()
+            else:
+                self.pause.open()
+            return
+
+        # Teclas que solo tienen sentido con los paneles cerrados
+        if any(p.is_open for p in self.panels):
+            if key == "t" and self.shop.is_open:
+                self.shop.close()
+            elif key == "j" and self.jobboard.is_open:
+                self.jobboard.close()
+            return
+
+        if key == "c":
+            modo = self.camera_rig.cycle()
+            nombres = {"chase": "Persecución", "far": "Lejana", "cockpit": "Cabina"}
+            ctx.bus.emit(Events.NOTIFY, text=f"Cámara: {nombres.get(modo, modo)}",
+                         kind="info")
+
+        elif key == "f":
+            self.service_system.try_refuel(ctx)
+
+        elif key == "r":
+            self.service_system.try_repair(ctx)
+
+        elif key == "t":
+            if self.service_system.can_shop():
+                self.shop.open()
+            else:
+                ctx.bus.emit(Events.NOTIFY,
+                             text="El taller está en las ciudades grandes", kind="warn")
+
+        elif key == "j":
+            self.jobboard.open()
+
+        elif key == "k":
+            self.job_system.abandon(ctx)
+
+        elif key == "f5":
+            self._save_game()
+
+    # ------------------------------------------------------------------
+    def _resume(self) -> None:
+        """Callback de la pausa. Existe para que el panel no toque la escena."""
+
+    def _save_game(self) -> None:
+        if self.app.saves.save(self.ctx):
+            self.ctx.bus.emit(Events.NOTIFY, text="Partida guardada", kind="good")
+
+    # ------------------------------------------------------------------
+    def _check_stuck(self, **_) -> None:
+        """
+        Sin gasolina y sin dinero para repostar sería un bloqueo permanente.
+        Se da un remolque gratuito hasta la gasolinera más cercana: el jugador
+        pierde tiempo, no la partida.
+        """
+        ctx = self.ctx
+        _, price, _ = ctx.nearest_refuel()
+        if ctx.state.money < price * 5:
+            name, x, z, _ = min(
+                ctx.content.refuel_points(),
+                key=lambda p: (p[1] - ctx.truck.x) ** 2 + (p[2] - ctx.truck.z) ** 2)
+            ctx.truck.place_at(x, z + 12, 0.0)
+            ctx.state.fuel = min(ctx.state.max_fuel, 12.0)
+            ctx.bus.emit(Events.NOTIFY,
+                         text=f"Grúa gratuita hasta {name} (+12 L)", kind="warn")
+
+    # ------------------------------------------------------------------
+    def on_exit(self) -> None:
+        # Guardado automático al salir: el original perdía todo el progreso.
+        self.app.saves.save(self.ctx)
+
+        self.ctx.bus.off(Events.FUEL_EMPTY, self._game_over_sub)
+        self.systems.stop()
+
+        self.hud.destroy()
+        for panel in self.panels:
+            panel.destroy()
+        destroy(self.truck_view)
+        self.world.destroy()
+
+        self.ctx.ui_blocking = False
+        self.app.ctx = None
