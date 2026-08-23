@@ -1,0 +1,9 @@
+# Camiones Del Sur 3D — dependencias
+# Instalar con:  pip install -r requirements.txt
+#
+# NOTA IMPORTANTE: el proyecto está fijado a ursina 8.x.
+# En ursina 5.x, color.rgb() aceptaba enteros 0-255; desde ursina 6
+# color.rgb() espera floats 0.0-1.0 y la variante 0-255 es color.rgb32().
+# Cambiar de major de ursina rompe TODOS los colores del juego en silencio.
+ursina==8.1.1
+panda3d==1.10.15

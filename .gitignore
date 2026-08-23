@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Logs y ejecución
+*.log
+out.txt
+err.txt
+
+# Partidas guardadas (progreso local del jugador)
+savegame.json
+
+# Editores / SO
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
