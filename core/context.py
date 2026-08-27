@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from config.settings import GameConfig
 from content.loader import Content
 from core.events import EventBus
+from domain.collision import CollisionWorld, build_collision_world
+from domain.layout import WorldLayout, build_layout
 from domain.roads import RoadNetwork
 from domain.state import GameState
 from domain.truck_physics import Controls, TruckModifiers, TruckPhysics
@@ -32,6 +34,8 @@ class GameContext:
     state: GameState
     truck: TruckPhysics
     roads: RoadNetwork
+    layout: WorldLayout
+    collision: CollisionWorld
     rng: random.Random = field(default_factory=random.Random)
 
     # Se refrescan cada frame; los sistemas leen y escriben aquí.
@@ -76,6 +80,11 @@ def create_context(config: GameConfig, content: Content,
     roads = RoadNetwork(content, half_width=config.truck.road_half_width)
     truck = TruckPhysics(config.truck, bounds=config.world.bounds)
 
+    # El trazado se calcula UNA vez y lo comparten el mundo 3D y las
+    # colisiones, para que lo que se ve y lo que choca no puedan discrepar.
+    layout = build_layout(content, config)
+    collision = build_collision_world(layout, content, config)
+
     return GameContext(
         config=config,
         content=content,
@@ -83,5 +92,7 @@ def create_context(config: GameConfig, content: Content,
         state=state,
         truck=truck,
         roads=roads,
+        layout=layout,
+        collision=collision,
         rng=random.Random(seed),
     )

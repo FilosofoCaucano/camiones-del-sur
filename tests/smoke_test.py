@@ -73,20 +73,47 @@ def main() -> int:
     recogido = False
     entregado = False
 
+    # Detector de atasco: ahora que hay colisiones, ir en línea recta al
+    # destino puede meter el camión contra un edificio. Si lleva un rato sin
+    # avanzar, gira para rodearlo.
+    desvio = 0
+    ultima_pos = (ctx.truck.x, ctx.truck.z)
+    quieto = 0
+    choques = 0
+
     for frame in range(FRAMES):
-        # Piloto automático simple: apuntar al objetivo y soltar el gas al
-        # llegar, porque cargar y descargar exige estar casi parado.
         job = ctx.state.current_job
         if job is not None:
             objetivo = job.start_pos if not job.picked_up else job.end_pos
-            ctx.truck.face_towards(objetivo[0], objetivo[2])
             d = dist2d(ctx.truck.x, ctx.truck.z, objetivo[0], objetivo[2])
-            if d < 25:
-                held_keys["w"] = 0
-                held_keys["s"] = 1        # frenar para poder cargar
+
+            # ¿Avanza?
+            movido = dist2d(ctx.truck.x, ctx.truck.z, *ultima_pos)
+            ultima_pos = (ctx.truck.x, ctx.truck.z)
+            if movido < 0.05:
+                quieto += 1
             else:
-                held_keys["w"] = 1
-                held_keys["s"] = 0
+                quieto = 0
+
+            if quieto > 20 and desvio == 0:
+                desvio = 90          # frames girando para esquivar
+                choques += 1
+
+            if desvio > 0:
+                desvio -= 1
+                held_keys["w"] = 0
+                held_keys["s"] = 1 if desvio > 45 else 0   # atrás y luego gira
+                held_keys["a"] = 1
+            else:
+                held_keys["a"] = 0
+                ctx.truck.face_towards(objetivo[0], objetivo[2])
+                if d < 25:
+                    held_keys["w"] = 0
+                    held_keys["s"] = 1     # frenar para poder cargar
+                else:
+                    held_keys["w"] = 1
+                    held_keys["s"] = 0
+
             if job.picked_up and not recogido:
                 recogido = True
                 print(f"  frame {frame}: carga recogida")
@@ -113,9 +140,12 @@ def main() -> int:
 
     held_keys["w"] = 0
     held_keys["s"] = 0
+    held_keys["a"] = 0
 
     if not recogido:
         errores.append("el camión nunca llegó a cargar la mercancía")
+    print(f"obstáculos en el mundo: {ctx.collision.count}   "
+          f"maniobras de esquiva: {choques}")
 
     # ---- Comprobaciones ----
     truck = ctx.truck

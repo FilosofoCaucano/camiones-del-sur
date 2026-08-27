@@ -40,6 +40,8 @@ python main.py
 
 Cuidado con la gasolina: el consumo sube con la velocidad, con el peso y si vas campo a través. Si te quedas tirado sin dinero, una grúa te lleva a la gasolinera más cercana.
 
+Y cuidado con lo que te encuentras: edificios, árboles y surtidores son **sólidos**. Un roce en diagonal apenas frena, pero empotrarte de morro para el camión en seco y le hace daño — y llegar con el camión destrozado te recorta el pago. Un árbol duele bastante menos que un edificio.
+
 ---
 
 ## Cómo está organizado
@@ -62,9 +64,11 @@ domain/            REGLAS PURAS — no importa ursina, se testea sin ventana
   truck_physics.py conducción
   jobs.py          generación de encargos y cálculo de pagos
   roads.py         red de carreteras
+  layout.py        dónde va cada edificio y cada árbol
+  collision.py     obstáculos, rejilla espacial y resolución de choques
 
 systems/           una mecánica por archivo
-  driving.py  fuel.py  damage.py  jobs.py  services.py
+  driving.py  collision.py  fuel.py  damage.py  jobs.py  services.py
 
 world/             lo que se ve en 3D
   builder.py  truck_view.py  camera_rig.py
@@ -147,6 +151,7 @@ Y regístralo en la lista de `scenes/drive_scene.py`. No hay que tocar ningún s
 
 ```bash
 python tests/test_domain.py     # reglas del juego, sin ventana, <1 s
+python tests/test_collision.py  # choques y trazado del mundo, sin ventana
 python tests/smoke_test.py      # arranca de verdad, conduce y comprueba el ciclo entero
 python tests/screenshot.py x.png  # captura una imagen para revisar el aspecto
 ```

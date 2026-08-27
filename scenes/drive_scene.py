@@ -17,6 +17,7 @@ from core.context import create_context
 from core.events import Events
 from core.scene import Scene
 from systems.base import SystemRunner
+from systems.collision import CollisionSystem
 from systems.damage import DamageSystem
 from systems.driving import DrivingSystem
 from systems.fuel import FuelSystem
@@ -42,7 +43,8 @@ class DriveScene(Scene):
         app.ctx = self.ctx
 
         # --- Mundo ---
-        self.world = WorldBuilder(app.content, app.config)
+        # Mismo trazado que usan las colisiones: se lo pasamos, no lo recalcula.
+        self.world = WorldBuilder(app.content, app.config, layout=self.ctx.layout)
         self.truck_view = TruckView(self.ctx.truck)
         self.camera_rig = CameraRig(self.ctx.truck, app.config.camera)
 
@@ -51,6 +53,8 @@ class DriveScene(Scene):
         self.service_system = ServiceSystem()
         self.systems = SystemRunner(self.ctx, [
             DrivingSystem(),
+            # Justo después de conducir: la física mueve, esto corrige.
+            CollisionSystem(),
             FuelSystem(),
             DamageSystem(),
             self.job_system,
@@ -61,9 +65,11 @@ class DriveScene(Scene):
         if load_save and app.saves.load(self.ctx):
             self.ctx.bus.emit(Events.NOTIFY, text="Partida cargada", kind="good")
         else:
-            start = app.content.city_list()[0]
-            self.ctx.truck.place_at(start.x, start.z + 40, 0.0)
-            self.ctx.truck.face_towards(start.x, start.z)
+            self._spawn_at_city(app.content.city_list()[0])
+
+        # Tanto al empezar como al cargar: si el camión quedaría dentro de un
+        # obstáculo, se busca hueco. Sin esto se queda empotrado sin salida.
+        self._ensure_clear_spawn()
 
         self.systems.start()
 
@@ -157,6 +163,30 @@ class DriveScene(Scene):
             self._save_game()
 
     # ------------------------------------------------------------------
+    def _spawn_at_city(self, city) -> None:
+        """
+        Deja el camión en la plaza de la ciudad, mirando hacia una de sus
+        carreteras. La plaza está garantizada libre de edificios (lo cubre
+        `test_las_zonas_de_entrega_estan_despejadas`).
+        """
+        truck = self.ctx.truck
+        truck.place_at(city.x, city.z, 0.0)
+
+        salida = next((s for s in self.ctx.roads.segments
+                       if s.a_id == city.id or s.b_id == city.id), None)
+        if salida is not None:
+            if salida.a_id == city.id:
+                truck.face_towards(salida.bx, salida.bz)
+            else:
+                truck.face_towards(salida.ax, salida.az)
+
+    def _ensure_clear_spawn(self) -> None:
+        from domain.collision import find_clear_spawn
+        truck = self.ctx.truck
+        x, z = find_clear_spawn(self.ctx.collision, truck.x, truck.z, truck.heading)
+        if (x, z) != (truck.x, truck.z):
+            truck.place_at(x, z, truck.heading)
+
     def _resume(self) -> None:
         """Callback de la pausa. Existe para que el panel no toque la escena."""
 

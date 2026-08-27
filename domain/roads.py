@@ -44,8 +44,9 @@ class RoadNetwork:
             self.segments.append(RoadSegment(a_id, b_id, a.x, a.z, b.x, b.z))
 
         # Dentro de una ciudad también se considera suelo firme: si no, entrar
-        # a entregar penalizaría como si fueras campo a través.
-        self._city_zones = [(c.x, c.z, 26.0 * c.size) for c in content.city_list()]
+        # a entregar penalizaría como si fueras campo a través. El radio cubre
+        # toda la manzana urbanizada, no solo la plaza central.
+        self._city_zones = [(c.x, c.z, 46.0 * c.size) for c in content.city_list()]
         self._city_zones += [(s.x, s.z, 16.0) for s in content.stations.values()]
 
     def distance_to_road(self, x: float, z: float) -> float:

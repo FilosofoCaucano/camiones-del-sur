@@ -38,9 +38,16 @@ from core.mathutils import dist2d
 class WorldBuilder:
     """Crea la escenografía. Todo cuelga de `self.root` para poder destruirla de golpe."""
 
-    def __init__(self, content: Content, config: GameConfig):
+    def __init__(self, content: Content, config: GameConfig, layout=None):
         self.content = content
         self.config = config
+        # El trazado viene de fuera (domain/layout.py) para que dibujo y
+        # colisiones usen exactamente las mismas posiciones.
+        if layout is None:
+            from domain.layout import build_layout
+            layout = build_layout(content, config)
+        self.layout = layout
+
         self.root = Entity(name="world_root")
         self.labels: list[Entity] = []
 
@@ -129,18 +136,22 @@ class WorldBuilder:
 
     # ------------------------------------------------------------------
     def _build_cities(self) -> None:
-        rng = random.Random(20240619)
+        # Los edificios se agrupan por ciudad a partir del trazado compartido.
+        por_ciudad: dict[str, list] = {}
+        for b in self.layout.buildings:
+            por_ciudad.setdefault(b.city_id, []).append(b)
 
         for city in self.content.city_list():
             pos = Vec3(city.x, 0, city.z)
             base = color.rgb(*city.color)
             scale = city.size
 
-            # Suelo urbano
+            # Suelo urbano. Se ensancha a 92 para cubrir el anillo de
+            # edificios, que ahora llega hasta ~40 del centro.
             Entity(parent=self.root, model="plane",
                    color=color.rgb32(108, 108, 112),
                    position=pos + Vec3(0, 0.06, 0),
-                   scale=(62 * scale, 1, 62 * scale))
+                   scale=(92 * scale, 1, 92 * scale))
 
             # Zona de carga/descarga
             Entity(parent=self.root, model="plane",
@@ -151,33 +162,28 @@ class WorldBuilder:
 
             # Edificios: se fusionan en una sola malla por ciudad.
             block = Entity(parent=self.root, name=f"city_{city.id}")
-            layouts = [
-                (-13, -13, 10, 8, 8), (13, -13, 15, 8, 8),
-                (-13, 13, 19, 8, 8), (13, 13, 12, 8, 8),
-                (0, -20, 24, 10, 10), (-7, 7, 8, 6, 6),
-                (7, -7, 9, 6, 6), (20, 0, 14, 7, 7),
-                (-20, 0, 11, 7, 7),
-            ]
-            for ox, oz, h, sx, sz in layouts:
-                ox, oz = ox * scale, oz * scale
-                h = h * scale * rng.uniform(0.85, 1.2)
-                shade = rng.uniform(0.75, 1.05)
+            for b in por_ciudad.get(city.id, ()):
+                centro = Vec3(b.x, b.height / 2, b.z)
                 wall = color.rgb(
-                    min(1.0, city.color[0] * shade),
-                    min(1.0, city.color[1] * shade),
-                    min(1.0, city.color[2] * shade),
+                    min(1.0, city.color[0] * b.shade),
+                    min(1.0, city.color[1] * b.shade),
+                    min(1.0, city.color[2] * b.shade),
                 )
                 Entity(parent=block, model="cube", color=wall,
-                       position=pos + Vec3(ox, h / 2, oz),
-                       scale=(sx, h, sz))
+                       position=centro, scale=(b.width, b.height, b.depth))
                 # Franja de ventanas en las cuatro caras
-                for face, off in (((sx * 0.72, h * 0.55, 0.12), (0, 0, sz / 2 + 0.06)),
-                                  ((0.12, h * 0.55, sz * 0.72), (sx / 2 + 0.06, 0, 0))):
+                caras = (
+                    ((b.width * 0.72, b.height * 0.55, 0.12),
+                     (0, 0, b.depth / 2 + 0.06)),
+                    ((0.12, b.height * 0.55, b.depth * 0.72),
+                     (b.width / 2 + 0.06, 0, 0)),
+                )
+                for face, off in caras:
                     for sign in (1, -1):
                         Entity(parent=block, model="cube",
                                color=color.rgb32(38, 48, 68),
-                               position=pos + Vec3(ox, h / 2, oz)
-                                        + Vec3(off[0] * sign, off[1], off[2] * sign),
+                               position=centro + Vec3(off[0] * sign, off[1],
+                                                      off[2] * sign),
                                scale=face)
             block.combine(auto_destroy=True)
 
@@ -231,54 +237,23 @@ class WorldBuilder:
         Vegetación fusionada. El original creaba 2 Entity por árbol (~540
         objetos, ~540 llamadas de dibujado). Aquí acaban en 2 mallas.
         """
-        cfg = self.config.world
-        rng = random.Random(cfg.tree_seed)
-
         trunks = Entity(parent=self.root, name="trunks")
         canopies = Entity(parent=self.root, name="canopies")
 
-        # Puntos a evitar: ciudades, gasolineras y el trazado de las carreteras.
-        avoid = [(c.x, c.z, cfg.city_clear_radius) for c in self.content.city_list()]
-        avoid += [(s.x, s.z, 24.0) for s in self.content.stations.values()]
-
-        from domain.roads import RoadNetwork
-        roads = RoadNetwork(self.content, self.config.truck.road_half_width)
-
-        placed = 0
-        attempts = 0
-        limit = cfg.tree_count * 6      # acotado: nunca un bucle abierto
-        b = cfg.bounds - 20
-
-        while placed < cfg.tree_count and attempts < limit:
-            attempts += 1
-            x = rng.uniform(-b, b)
-            z = rng.uniform(-b, b)
-
-            if any(dist2d(x, z, ax, az) < r for ax, az, r in avoid):
-                continue
-            if roads.distance_to_road(x, z) < 12.0:
-                continue
-
-            h = rng.uniform(4.5, 10.0)
-            tw = rng.uniform(0.75, 1.35)
-
+        for t in self.layout.trees:
             Entity(parent=trunks, model=self._trunk_model,
                    color=color.rgb32(96, 62, 32),
-                   position=(x, h * 0.3, z),
-                   scale=(0.38 * tw, h * 0.6, 0.38 * tw))
+                   position=(t.x, t.height * 0.3, t.z),
+                   scale=(t.trunk_radius, t.height * 0.6, t.trunk_radius))
 
-            green = color.rgb32(
-                rng.randint(28, 62),
-                rng.randint(95, 145),
-                rng.randint(24, 52))
-            Entity(parent=canopies, model="sphere", color=green,
-                   position=(x, h * 0.9, z),
-                   scale=(tw * 2.9, tw * 2.6, tw * 2.9))
-            placed += 1
+            Entity(parent=canopies, model="sphere",
+                   color=color.rgb32(*t.green),
+                   position=(t.x, t.height * 0.9, t.z),
+                   scale=(t.width * 2.9, t.width * 2.6, t.width * 2.9))
 
         trunks.combine(auto_destroy=True)
         canopies.combine(auto_destroy=True)
-        self.tree_count = placed
+        self.tree_count = len(self.layout.trees)
 
     # ------------------------------------------------------------------
     def _build_lighting(self) -> None:
