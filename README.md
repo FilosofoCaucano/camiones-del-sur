@@ -1,5 +1,7 @@
 # Camiones Del Sur 3D
 
+> **English:** A 3D truck-driving game built with Python and ursina. Take a job, drive to pick up the cargo, deliver it on time and spend the earnings on truck upgrades. The game rules are separate from the graphics, so they can be tested without opening a window. The game and its documentation are in Spanish.
+
 Simulador de transporte por carretera hecho con [ursina](https://www.ursinaengine.org/) (Python + Panda3D).
 
 Coges un encargo, conduces hasta la ciudad donde está la mercancía, la cargas, la llevas a su destino y cobras. Con lo que ganas mejoras el camión.
