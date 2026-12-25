@@ -19,7 +19,9 @@ from ursina import Entity, Ursina, application, time, window
 
 from config.settings import CONFIG, GameConfig
 from content.loader import Content, ContentError, load_content
+from core import idiomas
 from core.events import EventBus, Events
+from core.idiomas import t
 from core.save import SaveManager, photos_folder
 from core.scene import SceneManager
 
@@ -100,7 +102,7 @@ class Game:
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / datetime.now().strftime("%Y-%m-%d_%H-%M-%S.png")
         if application.base.win.saveScreenshot(Filename.fromOsSpecific(str(path))):
-            self.bus.emit(Events.NOTIFY, text=f"Foto guardada en {folder.name}", kind="good")
+            self.bus.emit(Events.NOTIFY, text=t("Foto guardada en {carpeta}", carpeta=folder.name), kind="good")
 
     def self_check(self) -> int:
         """
@@ -115,12 +117,13 @@ class Game:
         self.scenes.go_to("drive", load_save=False)
         for _ in range(120):
             self.scenes.update(1 / 60)
-        self.scenes.current.on_input("j")
-        self.scenes.update(1 / 60)
-        ok = self.saves.save(self.ctx)
+        for tecla in ("j", "j", "escape", "escape", "t", "t"):
+            self.scenes.current.on_input(tecla)
+            self.scenes.update(1 / 60)
+        ok = self.saves.save(self.ctx) and not idiomas.faltan
         self.saves.delete()
         print(f"todo en orden: {self._world.triangle_count} triángulos" if ok
-              else "no se pudo guardar la partida")
+              else f"no se pudo guardar, o faltan traducciones: {idiomas.faltan}")
         return 0 if ok else 1
 
     def quit(self) -> None:

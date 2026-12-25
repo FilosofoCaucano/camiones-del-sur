@@ -15,6 +15,7 @@ from ursina import Entity, application, camera, color, destroy
 
 from core.context import create_context
 from core.events import Events
+from core.idiomas import t
 from core.scene import Scene
 from systems.base import SystemRunner
 from systems.collision import CollisionSystem
@@ -62,7 +63,7 @@ class DriveScene(Scene):
 
         # --- Posición inicial ---
         if load_save and app.saves.load(self.ctx):
-            self.ctx.bus.emit(Events.NOTIFY, text="Partida cargada", kind="good")
+            self.ctx.bus.emit(Events.NOTIFY, text=t("Partida cargada"), kind="good")
         else:
             self._spawn_at_city(app.content.city_list()[0])
 
@@ -155,7 +156,7 @@ class DriveScene(Scene):
         if key == "c":
             modo = self.camera_rig.cycle()
             nombres = {"chase": "Persecución", "far": "Lejana", "cockpit": "Cabina"}
-            ctx.bus.emit(Events.NOTIFY, text=f"Cámara: {nombres.get(modo, modo)}",
+            ctx.bus.emit(Events.NOTIFY, text=t("Cámara: {nombre}", nombre=t(nombres.get(modo, modo))),
                          kind="info")
 
         elif key == "f":
@@ -169,7 +170,7 @@ class DriveScene(Scene):
                 self.shop.open()
             else:
                 ctx.bus.emit(Events.NOTIFY,
-                             text="El taller está en las ciudades grandes", kind="warn")
+                             text=t("El taller está en las ciudades grandes"), kind="warn")
 
         elif key == "j":
             self.jobboard.open()
@@ -210,7 +211,7 @@ class DriveScene(Scene):
 
     def _save_game(self) -> None:
         if self.app.saves.save(self.ctx):
-            self.ctx.bus.emit(Events.NOTIFY, text="Partida guardada", kind="good")
+            self.ctx.bus.emit(Events.NOTIFY, text=t("Partida guardada"), kind="good")
 
     # ------------------------------------------------------------------
     def _check_stuck(self, **_) -> None:
@@ -228,7 +229,7 @@ class DriveScene(Scene):
             ctx.truck.place_at(x, z + 12, 0.0)
             ctx.state.fuel = min(ctx.state.max_fuel, 12.0)
             ctx.bus.emit(Events.NOTIFY,
-                         text=f"Grúa gratuita hasta {name} (+12 L)", kind="warn")
+                         text=t("Grúa gratuita hasta {sitio} (+12 L)", sitio=name), kind="warn")
 
     # ------------------------------------------------------------------
     def on_exit(self) -> None:

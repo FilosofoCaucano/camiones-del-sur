@@ -13,6 +13,7 @@ err.txt
 
 # Partidas guardadas (progreso local del jugador)
 savegame.json
+idioma.txt
 fotos/
 
 # Ejecutable

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from core.context import GameContext
 from core.events import Events
+from core.idiomas import t
 from systems.base import System
 
 
@@ -61,14 +62,16 @@ class FuelSystem(System):
                 self._warned_empty = True
                 name, price, dist = ctx.nearest_refuel()
                 ctx.bus.emit(Events.NOTIFY,
-                             text=f"Sin combustible. Lo más cerca: {name} ({dist:.0f} m)",
+                             text=t("Sin combustible. Lo más cerca: {sitio} ({n} m)",
+                                    sitio=name, n=f"{dist:.0f}"),
                              kind="bad")
         elif state.fuel_fraction <= cfg.low_warning:
             if not self._warned_low:
                 self._warned_low = True
                 name, price, dist = ctx.nearest_refuel()
                 ctx.bus.emit(Events.NOTIFY,
-                             text=f"Queda poca gasolina. {name} está a {dist:.0f} m",
+                             text=t("Queda poca gasolina. {sitio} está a {n} m",
+                                    sitio=name, n=f"{dist:.0f}"),
                              kind="warn")
         else:
             self._warned_low = False

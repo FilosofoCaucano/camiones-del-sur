@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+from core.idiomas import miles
+
 
 def dist2d(ax: float, az: float, bx: float, bz: float) -> float:
     """Distancia en el plano del suelo, ignorando la altura."""
@@ -50,6 +52,6 @@ def point_segment_distance(px: float, pz: float,
 
 
 def money(amount) -> str:
-    """Plata con punto de miles, como se escribe en Colombia: $2.227."""
+    """Plata con separador de miles: $2.227, o $2,227 en inglés."""
     signo = "-" if amount < 0 else ""
-    return f"{signo}${abs(int(round(amount))):,}".replace(",", ".")
+    return f"{signo}${miles(abs(amount))}"

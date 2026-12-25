@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ursina import Entity, Func, color
 
+from core.idiomas import t
 from core.mathutils import money
 from ui import theme
 from ui.panel import Panel
@@ -66,14 +67,15 @@ class JobBoardPanel(Panel):
     # ------------------------------------------------------------------
     def refresh(self) -> None:
         ctx = self.ctx
-        self.put(self.capacity_text, f"Tu camión carga hasta {ctx.state.capacity:.0f} toneladas")
+        self.put(self.capacity_text, t("Tu camión carga hasta {n} toneladas",
+                                        n=f"{ctx.state.capacity:.0f}"))
 
         ofertas = [] if ctx.state.current_job is not None else self.job_system.offers
         if ctx.state.current_job is not None:
-            self.put(self.empty_text, "Ya tienes un encargo en curso.\n"
-                                      "Entrégalo, o abandónalo con K, para aceptar otro.")
+            self.put(self.empty_text, t("Ya tienes un encargo en curso.\n"
+                                        "Entrégalo, o abandónalo con K, para aceptar otro."))
         elif not ofertas:
-            self.put(self.empty_text, "Aquí no hay encargos ahora mismo.")
+            self.put(self.empty_text, t("Aquí no hay encargos ahora mismo."))
         else:
             self.put(self.empty_text, "")
 
@@ -88,7 +90,10 @@ class JobBoardPanel(Panel):
             if cargo is not None:
                 row["swatch"].face.color = color.rgb(*(c * 0.72 for c in cargo.color))
             self.put(row["weight"], f"{job.weight:.0f} t")
-            self.put(row["cargo"], job.cargo_name)
-            self.put(row["route"], f"De {start.name} a {end.name}")
-            self.put(row["detail"], f"{job.distance:.0f} metros en {job.time_limit:.0f} segundos")
+            self.put(row["cargo"], t(job.cargo_name))
+            self.put(row["route"], t("De {origen} a {destino}", origen=start.name,
+                                     destino=end.name))
+            self.put(row["detail"], t("{metros} metros en {segundos} segundos",
+                                      metros=f"{job.distance:.0f}",
+                                      segundos=f"{job.time_limit:.0f}"))
             self.put(row["pay"], money(job.reward))

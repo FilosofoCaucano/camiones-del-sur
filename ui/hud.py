@@ -22,6 +22,7 @@ from ursina import Entity, Mesh, Vec3, camera, color, destroy, window
 from content.loader import Content
 from core.context import GameContext
 from core.events import Events
+from core.idiomas import t
 from core.mathutils import dist2d, money
 from ui import theme
 from world import palette as P
@@ -99,7 +100,7 @@ class HUD:
         self.money_text = theme.text(c, "$0", m, -0.043, 2.1, theme.TITLE)
         self._labels = {}
         for key, nombre, y in (("fuel", "Gasolina", -0.096), ("cond", "Estado", -0.150)):
-            theme.text(c, nombre, m, y, 1.0, theme.BOLD)
+            theme.text(c, t(nombre), m, y, 1.0, theme.BOLD)
             self._labels[key] = theme.text(c, "", w - m, y, 1.0, tint=theme.MUTED, align="right")
             self._make_bar(c, key, m, y - 0.024, w - 2 * m, 0.014)
 
@@ -185,8 +186,8 @@ class HUD:
 
     def _build_help(self) -> None:
         self.help = Entity(parent=self.root, position=(-0.13, -0.5 + MARGIN + 0.052))
-        filas = ("W acelerar    S frenar    A y D girar    Mayús freno de mano",
-                 "J encargos    C cámara    P foto    F5 guardar    Esc pausa")
+        filas = (t("W acelerar    S frenar    A y D girar    Mayús freno de mano"),
+                 t("J encargos    C cámara    P foto    F5 guardar    Esc pausa"))
         w = self.help_width = max(theme.text_width(f, theme.REGULAR, 0.95) for f in filas) + 0.05
         theme.card(self.help, -w / 2, 0.052, w, 0.078, tint=theme.NIGHT,
                    edge=theme.rgb((6, 16, 54)))
@@ -272,11 +273,12 @@ class HUD:
 
         f = state.fuel_fraction
         self._set_bar("fuel", f, theme.GREEN if f > 0.35 else theme.GOLD if f > 0.15 else theme.RED)
-        self._put(self._labels["fuel"], f"{state.fuel:.0f} de {state.max_fuel:.0f} L")
+        self._put(self._labels["fuel"], t("{hay} de {cabe} L", hay=f"{state.fuel:.0f}",
+                                          cabe=f"{state.max_fuel:.0f}"))
 
         c = state.condition_fraction
         self._set_bar("cond", c, theme.TEAL if c > 0.6 else theme.GOLD if c > 0.3 else theme.RED)
-        self._put(self._labels["cond"], f"{c * 100:.0f} %")
+        self._put(self._labels["cond"], t("{n} %", n=f"{c * 100:.0f}"))
 
         self._update_job()
         self._update_speed()
@@ -300,8 +302,8 @@ class HUD:
         self.target_marker.enabled = job is not None
 
         if job is None:
-            self._put(self.job_title, "Sin encargo")
-            self._put(self.job_route, "Pulsa J para escoger uno")
+            self._put(self.job_title, t("Sin encargo"))
+            self._put(self.job_route, t("Pulsa J para escoger uno"))
             for label in (self.job_info, self.job_dist, self.job_time):
                 self._put(label, "")
             self._set_bar("time", 0.0)
@@ -309,17 +311,20 @@ class HUD:
 
         start = ctx.content.city(job.start_city)
         end = ctx.content.city(job.end_city)
-        self._put(self.job_info, f"{job.weight:.0f} toneladas, paga {money(job.reward)}")
+        self._put(self.job_info, t("{n} toneladas, paga {precio}", n=f"{job.weight:.0f}",
+                                  precio=money(job.reward)))
+        carga = t(job.cargo_name)
 
         if not job.picked_up:
-            self._put(self.job_title, f"Recoge: {job.cargo_name}")
-            self._put(self.job_route, f"En la plaza de {start.name}")
+            self._put(self.job_title, t("Recoge: {carga}", carga=carga))
+            self._put(self.job_route, t("En la plaza de {ciudad}", ciudad=start.name))
             self._put(self.job_time, "")
             self._set_bar("time", 1.0, theme.TRACK)
             meta, ciudad = job.start_pos, start
         else:
-            self._put(self.job_title, f"Entrega: {job.cargo_name}")
-            self._put(self.job_route, f"De {start.name} a {end.name}")
+            self._put(self.job_title, t("Entrega: {carga}", carga=carga))
+            self._put(self.job_route, t("De {origen} a {destino}", origen=start.name,
+                                           destino=end.name))
             self._put(self.job_time, f"{max(0.0, job.timer):.0f} s")
             pct = job.time_fraction
             self._set_bar("time", pct, theme.GREEN if pct > 0.5
@@ -327,7 +332,8 @@ class HUD:
             meta, ciudad = job.end_pos, end
 
         truck = ctx.truck
-        self._put(self.job_dist, f"a {dist2d(truck.x, truck.z, meta[0], meta[2]):.0f} m")
+        falta = dist2d(truck.x, truck.z, meta[0], meta[2])
+        self._put(self.job_dist, t("a {n} m", n=f"{falta:.0f}"))
         rumbo = math.degrees(math.atan2(meta[0] - truck.x, meta[2] - truck.z))
         self.job_arrow.rotation_z = rumbo - truck.heading
         x, y = self._to_mm(ciudad.x, ciudad.z)
@@ -343,10 +349,10 @@ class HUD:
         self.gear.face.color = tono
 
         if self.ctx.mods.on_road:
-            self._put(self.surface_text, "En la vía")
+            self._put(self.surface_text, t("En la vía"))
             self.surface_text.color = theme.MUTED
         else:
-            self._put(self.surface_text, "Fuera de la vía")
+            self._put(self.surface_text, t("Fuera de la vía"))
             self.surface_text.color = theme.RED
 
     def _update_minimap(self) -> None:
@@ -363,15 +369,15 @@ class HUD:
             if service_point.can_refuel:
                 cost = state.refuel_cost(service_point.fuel_price)
                 if cost > 0:
-                    partes.append(("F", f"Repostar {money(cost)}"))
+                    partes.append(("F", t("Repostar {precio}", precio=money(cost))))
             if service_point.can_repair:
                 cost = state.repair_cost()
                 if cost > 0:
-                    partes.append(("R", f"Reparar {money(cost)}"))
+                    partes.append(("R", t("Reparar {precio}", precio=money(cost))))
             if service_point.can_shop:
-                partes.append(("T", "Taller"))
+                partes.append(("T", t("Taller")))
             if state.current_job is None:
-                partes.append(("J", "Encargos"))
+                partes.append(("J", t("Encargos")))
 
         clave = (service_point.name, tuple(partes)) if partes else None
         if clave == self._prompt_text:
@@ -385,7 +391,8 @@ class HUD:
 
         nombre, talla = service_point.name, 1.05
         tecla, hueco = 0.034, 0.030
-        anchos = [tecla + 0.012 + theme.text_width(t, theme.REGULAR, talla) for _, t in partes]
+        anchos = [tecla + 0.012 + theme.text_width(dicho, theme.REGULAR, talla)
+                  for _, dicho in partes]
         titulo = theme.text_width(nombre, theme.TITLE, 1.2)
         w = titulo + sum(anchos) + hueco * len(partes) + 0.05
         theme.card(self.prompt, -w / 2, 0.034, w, 0.068)

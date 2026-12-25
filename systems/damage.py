@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from core.context import GameContext
 from core.events import Events
+from core.idiomas import t
 from systems.base import System
 
 
@@ -56,4 +57,4 @@ class DamageSystem(System):
                 state.stats["collisions"] += 1
                 self._impact_cooldown = 0.8
                 ctx.bus.emit(Events.COLLISION, severity=severity)
-                ctx.bus.emit(Events.NOTIFY, text="¡Golpe!", kind="bad")
+                ctx.bus.emit(Events.NOTIFY, text=t("¡Golpe!"), kind="bad")

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ursina import Entity, Func
 
+from core.idiomas import t
 from core.mathutils import money
 from ui import theme
 from ui.panel import Panel
@@ -36,8 +37,8 @@ class ShopPanel(Panel):
             btn = theme.button(self.body, m, y, w, self.row_h - 0.018, ROW,
                                Func(self._buy, upg.id), edge=theme.EDGE)
             medio = y - (self.row_h - 0.018) / 2
-            theme.text(self.body, upg.name, m + 0.022, medio + 0.015, 1.15, theme.BOLD)
-            theme.text(self.body, upg.description, m + 0.022, medio - 0.015, 0.95,
+            theme.text(self.body, t(upg.name), m + 0.022, medio + 0.015, 1.15, theme.BOLD)
+            theme.text(self.body, t(upg.description), m + 0.022, medio - 0.015, 0.95,
                        tint=theme.MUTED)
             # Un punto por nivel: se ve de un vistazo cuánto falta.
             puntos = []
@@ -98,13 +99,15 @@ class ShopPanel(Panel):
 
             cost = state.upgrade_cost(upg.id)
             if cost is None:
-                self.put(row["price"], "Al máximo")
+                self.put(row["price"], t("Al máximo"))
                 row["price"].color = theme.MUTED
             else:
                 self.put(row["price"], money(cost))
                 row["price"].color = theme.GREEN if state.can_afford(cost) else theme.RED
 
         rc = state.repair_cost()
-        self.put(self.repair_text, f"Reparar {money(rc)}" if rc > 0 else "El camión está impecable")
+        self.put(self.repair_text, t("Reparar {precio}", precio=money(rc)) if rc > 0
+                 else t("El camión está impecable"))
         fc = state.refuel_cost(self._fuel_price())
-        self.put(self.refuel_text, f"Repostar {money(fc)}" if fc > 0 else "El tanque está lleno")
+        self.put(self.refuel_text, t("Repostar {precio}", precio=money(fc)) if fc > 0
+                 else t("El tanque está lleno"))

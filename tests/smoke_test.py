@@ -26,6 +26,7 @@ DT = 1 / 60
 def main() -> int:
     from ursina import application, held_keys
 
+    from core import idiomas
     from core.app import Game
     from core.events import Events
 
@@ -200,6 +201,9 @@ def main() -> int:
         print("\navisos emitidos:")
         for a in avisos[:12]:
             print("  ", a)
+
+    if idiomas.faltan:
+        errores.append(f"textos sin traducir: {sorted(idiomas.faltan)}")
 
     # ---- Informe ----
     print()

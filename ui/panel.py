@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from ursina import Entity, camera
 
+from core.idiomas import t
 from ui import theme
 
 
@@ -33,8 +34,8 @@ class Panel:
         # Todo el contenido usa la esquina de arriba a la izquierda como origen.
         self.body = Entity(parent=self.root, position=(-self.width / 2, self.height / 2, 0))
         theme.card(self.body, 0, 0, self.width, self.height, radius=0.018, drop=0.010, z=0.05)
-        self.title_text = theme.text(self.body, self.title, self.pad, -0.062, 1.9, theme.TITLE)
-        self.hint_text = theme.text(self.body, self.hint, self.pad, -0.108, 0.98,
+        self.title_text = theme.text(self.body, t(self.title), self.pad, -0.062, 1.9, theme.TITLE)
+        self.hint_text = theme.text(self.body, t(self.hint), self.pad, -0.108, 0.98,
                                     tint=theme.MUTED)
         self.build()
 
