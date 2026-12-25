@@ -6,7 +6,7 @@ imagen. Sirve para comprobar de un vistazo lo que ningún test unitario
 detecta: que los colores salen bien, que las carreteras tienen sus líneas y
 que el tablero se lee.
 
-    python tests/screenshot.py [salida.png] [conduciendo | menu | encargos | taller]
+    python tests/screenshot.py [salida.png] [conduciendo | menu | encargos | taller | pausa] [es | en | pt]
 """
 from __future__ import annotations
 
@@ -17,13 +17,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 DEST = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("captura.png")
 SHOT = sys.argv[2] if len(sys.argv) > 2 else "conduciendo"
+LANG = sys.argv[3] if len(sys.argv) > 3 else "es"
 SIZE = (1280, 720)
 
 
 def main() -> int:
     from ursina import application
 
+    from core import idiomas
     from core.app import Game
+
+    idiomas.poner(LANG)
 
     game = Game()
     # Una partida aparte: la foto no debe tocar la tuya.
@@ -52,6 +56,9 @@ def main() -> int:
 
         if SHOT == "encargos":
             scene.on_input("j")
+            frames(5)
+        elif SHOT == "pausa":
+            scene.on_input("escape")
             frames(5)
         elif SHOT == "taller":
             ctx.state.add_money(950, reason="foto")

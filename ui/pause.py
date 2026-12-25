@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from ursina import Func
 
+from core.idiomas import decimal, t
 from core.mathutils import money
 from ui import theme
 from ui.panel import Panel
@@ -40,7 +41,7 @@ class PausePanel(Panel):
             y = -0.150 - i * 0.080
             theme.button(self.body, m, y, w, 0.062, tint, Func(fn),
                          edge=theme.DARK_GOLD if tint is theme.GOLD else theme.EDGE)
-            theme.text(self.body, label, self.width / 2, y - 0.031, 1.2, theme.BOLD, tinta,
+            theme.text(self.body, t(label), self.width / 2, y - 0.031, 1.2, theme.BOLD, tinta,
                        align="center")
 
         self.stats = [theme.text(self.body, "", m, -0.500, 1.0, tint=theme.MUTED),
@@ -64,6 +65,6 @@ class PausePanel(Panel):
     # ------------------------------------------------------------------
     def refresh(self) -> None:
         s = self.ctx.state.stats
-        self.put(self.stats[0], f"Entregas: {s['delivered']}     Fallidas: {s['failed']}")
-        self.put(self.stats[1], f"Recorrido: {s['distance'] / 1000:.1f} km".replace(".", ",")
-                 + f"     Ganado: {money(s['earned'])}")
+        self.put(self.stats[0], t("Entregas: {n}     Fallidas: {f}", n=s["delivered"], f=s["failed"]))
+        self.put(self.stats[1], t("Recorrido: {km} km     Ganado: {precio}",
+                                km=decimal(s["distance"] / 1000), precio=money(s["earned"])))

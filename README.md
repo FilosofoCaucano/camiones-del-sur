@@ -6,7 +6,9 @@
 
 **[Bájalo para Windows](https://github.com/FilosofoCaucano/camiones-del-sur/releases/latest/download/CamionesDelSur.exe)**, sin instalar nada. También puedes leer [la historia del proyecto, con imágenes](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html).
 
-> **English:** A 3D truck-driving game built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The whole low-poly country is written by code as a few meshes, with no model files. The game and its documentation are in Spanish.
+> **English:** A 3D truck-driving game built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The whole low-poly country is written by code as a few meshes, with no model files. The game speaks English, Spanish and Portuguese: it opens in the language of the computer, and the *ES EN PT* buttons in the menu change it. The rest of this page is in Spanish.
+
+> **Português:** Um jogo de caminhões em 3D feito com Python e Ursina: aceite um frete, busque a carga, entregue no prazo e melhore o caminhão. O jogo fala português, espanhol e inglês: abre no idioma do computador, e os botões *ES EN PT* do menu o trocam. O resto desta página está em espanhol.
 
 ![El camión llega a Bogotá con la carga; al fondo, la columna de luz que marca la plaza](docs/captura.jpg)
 
@@ -74,6 +76,7 @@ core/              infraestructura
   context.py       dependencias compartidas de una partida
   events.py        bus de eventos
   save.py          guardar y cargar
+  idiomas.py       los textos en inglés y portugués; el español va en el código
   mathutils.py     geometría
 
 domain/            REGLAS PURAS — no importa ursina, se testea sin ventana
@@ -133,7 +136,7 @@ Y conéctala a la red en `"routes"`:
 ["bogota", "manizales"]
 ```
 
-Ya está. Aparece en el mundo, en el minimapa y en los encargos. **Sin tocar código.**
+Ya está. Aparece en el mundo, en el minimapa y en los encargos. **Sin tocar código.** Si añades una carga o una mejora, su nombre en inglés y portugués va en `core/idiomas.py`; una prueba avisa si falta.
 
 > `color` va en floats de 0.0 a 1.0, no de 0 a 255. Si te equivocas, el juego te lo dice al arrancar con el valor correcto ya dividido.
 
@@ -191,7 +194,7 @@ Lo que se ve y lo que choca salen del mismo trazado (`domain/layout.py`), y hay 
 ```bash
 python -m pytest tests -q         # reglas, choques y mundo, sin ventana, unos 3 s
 python tests/smoke_test.py        # abre el juego, conduce y comprueba el ciclo entero
-python tests/screenshot.py x.png  # una foto; también: menu, encargos, taller
+python tests/screenshot.py x.png  # una foto; también: menu, encargos, taller, pausa; y es, en, pt
 python main.py --comprobar        # arranca todo sin ventana y sale
 ```
 

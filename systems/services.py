@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from core.context import GameContext
 from core.events import Events
+from core.idiomas import t
 from core.mathutils import dist2d
 from systems.base import System
 
@@ -70,7 +71,7 @@ class ServiceSystem(System):
         sp = self.current
         if sp is None or not sp.can_refuel:
             ctx.bus.emit(Events.NOTIFY,
-                         text="Párate en una gasolinera para repostar", kind="warn")
+                         text=t("Párate en una gasolinera para repostar"), kind="warn")
             return False
         return ctx.state.refuel(sp.fuel_price)
 
@@ -78,7 +79,7 @@ class ServiceSystem(System):
         sp = self.current
         if sp is None or not sp.can_repair:
             ctx.bus.emit(Events.NOTIFY,
-                         text="Párate en un taller para reparar", kind="warn")
+                         text=t("Párate en un taller para reparar"), kind="warn")
             return False
         return ctx.state.repair()
 

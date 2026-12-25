@@ -48,12 +48,15 @@ def main() -> int:
         return 1
 
     try:
+        from core import idiomas
         from core.app import Game
+        from core.save import SAVE_PATH
     except ImportError as e:
         print(f"Falta una dependencia: {e}")
         print("Instálalas con:  pip install -r requirements.txt")
         return 1
 
+    idiomas.recordar_en(SAVE_PATH.parent)
     try:
         game = Game()
         if "--comprobar" in sys.argv:

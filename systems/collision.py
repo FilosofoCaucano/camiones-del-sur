@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from core.context import GameContext
 from core.events import Events
+from core.idiomas import t
 from systems.base import System
 
 # Cuánto castiga cada tipo de obstáculo. Llevarse un árbol por delante no
@@ -82,5 +83,6 @@ class CollisionSystem(System):
 
         if impact.severity > 0.45:
             ctx.bus.emit(Events.NOTIFY,
-                         text=f"¡Choque contra {NOMBRES.get(impact.kind, 'un obstáculo')}!",
+                         text=t("¡Choque contra {cosa}!",
+                                cosa=t(NOMBRES.get(impact.kind, "un obstáculo"))),
                          kind="bad")

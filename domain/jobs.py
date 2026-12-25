@@ -20,6 +20,7 @@ import random
 
 from config.settings import EconomyConfig
 from content.loader import CargoType, City, Content
+from core.idiomas import t
 from core.mathutils import clamp, dist2d
 from domain.state import Job
 
@@ -48,12 +49,12 @@ def create_job(content: Content, capacity: float,
     if not options:
         lightest = content.lightest_cargo_weight
         raise NoJobAvailable(
-            f"Ninguna carga cabe en el camión: la más ligera pesa {lightest} t "
-            f"y la capacidad es {capacity} t. Revisa cargo.json o la mejora de capacidad.")
+            t("Ninguna carga cabe en el camión: la más ligera pesa {peso} t y la capacidad es {capacidad} t.",
+              peso=lightest, capacidad=capacity))
 
     cities = content.city_list()
     if len(cities) < 2:
-        raise NoJobAvailable("Hacen falta al menos 2 ciudades para generar un trabajo")
+        raise NoJobAvailable(t("Hacen falta al menos 2 ciudades para generar un trabajo"))
 
     # Ciudad de salida
     if from_city is not None and from_city in content.cities:
@@ -106,7 +107,7 @@ def create_job_offers(content: Content, capacity: float,
         offers.append(job)
 
     if not offers:
-        raise NoJobAvailable("No se pudo generar ninguna oferta de trabajo")
+        raise NoJobAvailable(t("No se pudo generar ninguna oferta de trabajo"))
     return offers
 
 

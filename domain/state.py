@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from config.settings import GameConfig
 from content.loader import Content, UpgradeDef
 from core.events import EventBus, Events
+from core.idiomas import t
 from core.mathutils import money
 
 
@@ -173,10 +174,10 @@ class GameState:
     def buy_upgrade(self, upgrade_id: str) -> bool:
         cost = self.upgrade_cost(upgrade_id)
         if cost is None:
-            self.bus.emit(Events.NOTIFY, text="Ya está al máximo nivel", kind="warn")
+            self.bus.emit(Events.NOTIFY, text=t("Ya está al máximo nivel"), kind="warn")
             return False
         if not self.try_spend(cost, reason=f"upgrade:{upgrade_id}"):
-            self.bus.emit(Events.NOTIFY, text="No tienes suficiente dinero", kind="warn")
+            self.bus.emit(Events.NOTIFY, text=t("No tienes suficiente dinero"), kind="warn")
             return False
 
         self.upgrade_levels[upgrade_id] += 1
@@ -189,7 +190,8 @@ class GameState:
                       level=self.upgrade_levels[upgrade_id],
                       cost=cost)
         self.bus.emit(Events.NOTIFY,
-                      text=f"{upg.name} nivel {self.upgrade_levels[upgrade_id]}", kind="good")
+                      text=t("{mejora} nivel {n}", mejora=t(upg.name),
+                             n=self.upgrade_levels[upgrade_id]), kind="good")
         return True
 
     # ------------------------------------------------------------------
@@ -213,7 +215,7 @@ class GameState:
         """Reposta todo lo que se pueda pagar. Antes, sencillamente, no existía."""
         missing = self.max_fuel - self.fuel
         if missing <= 0.5:
-            self.bus.emit(Events.NOTIFY, text="El tanque ya está lleno", kind="warn")
+            self.bus.emit(Events.NOTIFY, text=t("El tanque ya está lleno"), kind="warn")
             return False
 
         full_cost = int(round(missing * price_per_liter))
@@ -225,13 +227,14 @@ class GameState:
             litres = self._money / price_per_liter if price_per_liter > 0 else missing
             cost = int(self._money)
             if litres < 0.5:
-                self.bus.emit(Events.NOTIFY, text="No te alcanza ni para un litro", kind="bad")
+                self.bus.emit(Events.NOTIFY, text=t("No te alcanza ni para un litro"), kind="bad")
                 return False
 
         self.add_money(-cost, reason="refuel")
         self.fuel = min(self.max_fuel, self.fuel + litres)
         self.bus.emit(Events.TRUCK_REFUELED, litres=litres, cost=cost)
-        self.bus.emit(Events.NOTIFY, text=f"{litres:.0f} litros por {money(cost)}", kind="good")
+        self.bus.emit(Events.NOTIFY, text=t("{n} litros por {precio}", n=f"{litres:.0f}", precio=money(cost)),
+                      kind="good")
         return True
 
     # ------------------------------------------------------------------
@@ -267,14 +270,15 @@ class GameState:
     def repair(self) -> bool:
         cost = self.repair_cost()
         if cost <= 0:
-            self.bus.emit(Events.NOTIFY, text="El camión está impecable", kind="warn")
+            self.bus.emit(Events.NOTIFY, text=t("El camión está impecable"), kind="warn")
             return False
         if not self.try_spend(cost, reason="repair"):
-            self.bus.emit(Events.NOTIFY, text=f"Reparar cuesta {money(cost)}", kind="warn")
+            self.bus.emit(Events.NOTIFY, text=t("Reparar cuesta {precio}", precio=money(cost)), kind="warn")
             return False
         self.condition = self.max_condition
         self.bus.emit(Events.TRUCK_REPAIRED, cost=cost)
-        self.bus.emit(Events.NOTIFY, text=f"Camión reparado por {money(cost)}", kind="good")
+        self.bus.emit(Events.NOTIFY, text=t("Camión reparado por {precio}", precio=money(cost)),
+                      kind="good")
         return True
 
     # ------------------------------------------------------------------
