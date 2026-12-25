@@ -1,12 +1,12 @@
 """
-Captura de pantalla
-===================
+Fotos del juego
+===============
 Arranca el juego, coloca el camión en un sitio con contexto y guarda una
-imagen. Sirve para comprobar de un vistazo cosas que ningún test unitario
+imagen. Sirve para comprobar de un vistazo lo que ningún test unitario
 detecta: que los colores salen bien, que las carreteras tienen sus líneas y
-que el HUD se lee.
+que el tablero se lee.
 
-    python tests/screenshot.py [ruta_salida.png]
+    python tests/screenshot.py [salida.png] [conduciendo | menu | encargos | taller]
 """
 from __future__ import annotations
 
@@ -16,66 +16,79 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 DEST = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("captura.png")
+SHOT = sys.argv[2] if len(sys.argv) > 2 else "conduciendo"
+SIZE = (1280, 720)
 
 
 def main() -> int:
-    from ursina import application, held_keys
+    from ursina import application
 
     from core.app import Game
-    from core.mathutils import dist2d
 
     game = Game()
-    game.config.window.width = 1280
-    game.config.window.height = 720
+    # Una partida aparte: la foto no debe tocar la tuya.
+    game.saves.path = DEST.resolve().with_suffix(".savegame.json")
+    game.config.window.width, game.config.window.height = SIZE
     game._setup_window()
     game._register_scenes()
-    game.scenes.go_to("drive", load_save=False)
-    game.scenes.update(0.0)
+    base = application.base
 
-    scene = game.scenes.current
-    ctx = game.ctx
+    def frames(n: int, speed: float | None = None) -> None:
+        for _ in range(n):
+            if speed is not None:
+                game.ctx.truck.speed = speed
+            game.scenes.update(1 / 60)
+            base.taskMgr.step()
 
-    # Aceptar encargo y colocar el camión en la carretera entre dos ciudades,
-    # mirando hacia la ciudad de destino: así en la imagen salen asfalto,
-    # arcenes, línea central, vegetación y una ciudad al fondo.
-    if scene.job_system.offers:
-        scene.job_system.accept(ctx, 0)
+    if SHOT == "menu":
+        game.scenes.go_to("menu")
+        frames(30)
+    else:
+        game.scenes.go_to("drive", load_save=False)
+        frames(1)
+        scene, ctx = game.scenes.current, game.ctx
+        ctx.rng.seed(4)
+        scene.job_system.generate_offers(ctx)
 
-    a = ctx.content.city("bogota")
-    b = ctx.content.city("medellin")
-    t = 0.72                                    # cerca del destino
-    x = a.x + (b.x - a.x) * t
-    z = a.z + (b.z - a.z) * t
-    ctx.truck.place_at(x, z, 0.0)
-    ctx.truck.face_towards(b.x, b.z)
-    ctx.truck.speed = 22.0
-
-    job = ctx.state.current_job
-    if job is not None:
-        job.picked_up = True                    # remolque cargado
-    ctx.state.fuel = ctx.state.max_fuel * 0.62
-    ctx.state.condition = ctx.state.max_condition * 0.78
-
-    # Unos cuantos frames para que la cámara se asiente y el HUD se rellene.
-    for _ in range(30):
-        ctx.truck.speed = 22.0
-        game.scenes.update(1 / 60)
-        application.base.taskMgr.step()
+        if SHOT == "encargos":
+            scene.on_input("j")
+            frames(5)
+        elif SHOT == "taller":
+            ctx.state.add_money(950, reason="foto")
+            ctx.state.condition = 78.0
+            ctx.state.fuel = 62.0
+            frames(2)
+            scene.on_input("t")
+            frames(5)
+        else:
+            # En la carretera, cargado y llegando a una ciudad, con el sol de espaldas.
+            while not any(o.end_city == "bogota" for o in scene.job_system.offers):
+                scene.job_system.generate_offers(ctx, from_city="medellin")
+            scene.job_system.accept(ctx, next(
+                i for i, o in enumerate(scene.job_system.offers) if o.end_city == "bogota"))
+            job = ctx.state.current_job
+            job.picked_up = True
+            job.timer *= 0.7
+            a, b = ctx.content.city(job.start_city), ctx.content.city(job.end_city)
+            t = 0.30
+            ctx.truck.place_at(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.0)
+            ctx.truck.face_towards(b.x, b.z)
+            ctx.state.fuel = ctx.state.max_fuel * 0.62
+            ctx.state.condition = ctx.state.max_condition * 0.78
+            scene.camera_rig._snap()
+            frames(270, speed=22.0)
 
     # Panda3D quiere su propio tipo Filename, no una ruta de Windows, y el
-    # buffer solo está listo justo después de renderizar un frame.
+    # búfer solo está listo justo después de renderizar un cuadro.
     from panda3d.core import Filename
-    base = application.base
     base.graphicsEngine.renderFrame()
     base.graphicsEngine.renderFrame()
-
-    destino = Filename.fromOsSpecific(str(DEST.resolve()))
-    ok = base.win.saveScreenshot(destino)
+    ok = base.win.saveScreenshot(Filename.fromOsSpecific(str(DEST.resolve())))
+    game.saves.delete()
     if not ok:
-        print("ERROR: saveScreenshot devolvió False")
+        print("ERROR: no se pudo guardar la foto")
         return 1
-
-    print(f"captura guardada en: {DEST.resolve()}")
+    print(f"foto guardada en: {DEST.resolve()}")
     return 0
 
 

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from config.settings import GameConfig
 from content.loader import Content, UpgradeDef
 from core.events import EventBus, Events
+from core.mathutils import money
 
 
 @dataclass
@@ -230,7 +231,7 @@ class GameState:
         self.add_money(-cost, reason="refuel")
         self.fuel = min(self.max_fuel, self.fuel + litres)
         self.bus.emit(Events.TRUCK_REFUELED, litres=litres, cost=cost)
-        self.bus.emit(Events.NOTIFY, text=f"Repostado {litres:.0f} L por ${cost}", kind="good")
+        self.bus.emit(Events.NOTIFY, text=f"{litres:.0f} litros por {money(cost)}", kind="good")
         return True
 
     # ------------------------------------------------------------------
@@ -269,11 +270,11 @@ class GameState:
             self.bus.emit(Events.NOTIFY, text="El camión está impecable", kind="warn")
             return False
         if not self.try_spend(cost, reason="repair"):
-            self.bus.emit(Events.NOTIFY, text=f"Reparar cuesta ${cost}", kind="warn")
+            self.bus.emit(Events.NOTIFY, text=f"Reparar cuesta {money(cost)}", kind="warn")
             return False
         self.condition = self.max_condition
         self.bus.emit(Events.TRUCK_REPAIRED, cost=cost)
-        self.bus.emit(Events.NOTIFY, text=f"Camión reparado por ${cost}", kind="good")
+        self.bus.emit(Events.NOTIFY, text=f"Camión reparado por {money(cost)}", kind="good")
         return True
 
     # ------------------------------------------------------------------

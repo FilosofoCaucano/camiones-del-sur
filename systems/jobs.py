@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from core.context import GameContext
 from core.events import Events
-from core.mathutils import dist2d
+from core.mathutils import dist2d, money
 from domain.jobs import NoJobAvailable, compute_payout, create_job_offers
 from systems.base import System
 
@@ -71,7 +71,7 @@ class JobSystem(System):
         start = ctx.content.city(job.start_city)
         end = ctx.content.city(job.end_city)
         ctx.bus.emit(Events.NOTIFY,
-                     text=f"Encargo aceptado: recoge en {start.name}", kind="good")
+                     text=f"Encargo aceptado. Recoge en {start.name}", kind="good")
         return True
 
     def abandon(self, ctx: GameContext) -> None:
@@ -84,7 +84,7 @@ class JobSystem(System):
         ctx.state.stats["failed"] += 1
         ctx.state.add_money(-fine, reason="abandon_job")
         ctx.bus.emit(Events.JOB_FAILED, job=job, fine=fine, reason="abandoned")
-        ctx.bus.emit(Events.NOTIFY, text=f"Encargo abandonado (-${fine})", kind="bad")
+        ctx.bus.emit(Events.NOTIFY, text=f"Encargo abandonado: {money(-fine)}", kind="bad")
         self.generate_offers(ctx)
 
     # ------------------------------------------------------------------
@@ -104,12 +104,11 @@ class JobSystem(System):
             d = dist2d(truck.x, truck.z, job.start_pos[0], job.start_pos[2])
             if d < world.delivery_radius and abs(truck.speed) < 6.0:
                 job.picked_up = True
-                city = ctx.content.city(job.start_city)
                 dest = ctx.content.city(job.end_city)
                 ctx.bus.emit(Events.CARGO_LOADED, job=job)
                 ctx.bus.emit(
                     Events.NOTIFY,
-                    text=f"{job.cargo_name} cargado en {city.name} — rumbo a {dest.name}",
+                    text=f"Carga lista: {job.cargo_name}. Rumbo a {dest.name}",
                     kind="good")
             return
 
@@ -126,7 +125,7 @@ class JobSystem(System):
         if job.expired and not getattr(job, "_warned_late", False):
             job._warned_late = True
             ctx.bus.emit(Events.NOTIFY,
-                         text="Se acabó el tiempo — la entrega paga la mitad", kind="bad")
+                         text="Se acabó el tiempo: la entrega paga la mitad", kind="bad")
 
     # ------------------------------------------------------------------
     def _deliver(self, ctx: GameContext, job) -> None:
@@ -142,7 +141,7 @@ class JobSystem(System):
 
         city = ctx.content.city(job.end_city)
         ctx.bus.emit(Events.NOTIFY,
-                     text=f"Entregado en {city.name}: +${payout:,}", kind="good")
+                     text=f"Entregado en {city.name}: +{money(payout)}", kind="good")
 
         # El siguiente encargo sale de aquí: el viaje encadena solo.
         self.generate_offers(ctx, from_city=job.end_city)

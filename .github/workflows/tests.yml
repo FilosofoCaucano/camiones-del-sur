@@ -3,6 +3,7 @@ name: tests
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -12,10 +13,55 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      # The game rules do not import ursina, so the tests need no window and no 3D libraries.
-      - run: pip install pytest
+          cache: pip
+      - run: pip install -r requirements.txt pytest
       - run: python -m pytest tests -q
+      # A virtual screen and a software renderer: enough to drive the truck for real.
+      - name: Drive the game
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri libglx-mesa0 xclip
+          xvfb-run -a -s "-screen 0 1280x720x24" python tests/smoke_test.py
+          xvfb-run -a -s "-screen 0 1280x720x24" python tests/screenshot.py photo.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: photo
+          path: photo.png
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build CamionesDelSur.exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name CamionesDelSur
+          --icon assets/icon.ico --add-data "assets;assets"
+          --add-data "content/data;content/data"
+          --collect-data ursina --collect-all panda3d --exclude-module tkinter main.py
+      - name: Check that nothing is missing in it
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/CamionesDelSur.exe -ArgumentList '--comprobar' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The game did not start: $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CamionesDelSur-windows
+          path: dist/CamionesDelSur.exe
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/CamionesDelSur.exe --clobber

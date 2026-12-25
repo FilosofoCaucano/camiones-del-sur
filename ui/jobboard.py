@@ -1,24 +1,27 @@
 """
 Tablón de encargos
 ==================
-Deja **elegir** el trabajo, en vez de que el juego imponga uno.
-
-En el original no había elección posible: `create_job()` generaba un encargo
-al azar, te teletransportaba a la ciudad de salida y ese era tu trabajo.
-Aquí se ven varias ofertas con su carga, su destino, su distancia y su pago,
-y se acepta la que interese.
+Deja **elegir** el trabajo, en vez de que el juego imponga uno: se ven varias
+ofertas con su carga, su destino, su distancia y su pago, y se acepta la que
+interese.
 """
 from __future__ import annotations
 
-from ursina import Button, Func, Text, color
+from ursina import Entity, Func, color
 
+from core.mathutils import money
+from ui import theme
 from ui.panel import Panel
+
+ROW = theme.rgb((244, 239, 226))
+OFFERS = 3
 
 
 class JobBoardPanel(Panel):
-    title = "ENCARGOS DISPONIBLES"
-    width = 1.05
-    height = 0.66
+    title = "Encargos"
+    hint = "Haz clic en uno para aceptarlo. J o Esc para cerrar."
+    width = 1.04
+    height = 0.60
 
     def __init__(self, ctx, job_system):
         self.job_system = job_system
@@ -26,40 +29,29 @@ class JobBoardPanel(Panel):
 
     def build(self) -> None:
         self.rows = []
-        top = self.height / 2 - 0.18
-        row_h = 0.115
+        m, w, alto = self.pad, self.width - 2 * self.pad, 0.118
 
-        for i in range(3):
-            y = top - i * row_h
-            btn = Button(parent=self.body, model="quad",
-                         color=color.rgba32(34, 42, 62, 255),
-                         highlight_color=color.rgba32(56, 72, 108, 255),
-                         scale=(self.width - 0.06, row_h - 0.014),
-                         position=(0, y), z=0.04)
-            btn.on_click = Func(self._accept, i)
+        for i in range(OFFERS):
+            fila = Entity(parent=self.body, position=(m, -0.150 - i * 0.140, 0))
+            theme.button(fila, 0, 0, w, alto, ROW, Func(self._accept, i), edge=theme.EDGE)
+            muestra = theme.card(fila, 0.020, -0.022, 0.074, 0.074, drop=0.004, radius=0.010,
+                                 z=-0.02)
+            self.rows.append({
+                "root": fila,
+                "swatch": muestra,
+                "weight": theme.text(fila, "", 0.057, -0.059, 1.15, theme.TITLE, theme.WHITE,
+                                     align="center", z=-0.04),
+                "cargo": theme.text(fila, "", 0.116, -0.035, 1.25, theme.BOLD),
+                "route": theme.text(fila, "", 0.116, -0.064, 1.02, tint=theme.BLUE),
+                "detail": theme.text(fila, "", 0.116, -0.091, 0.95, tint=theme.MUTED),
+                "pay": theme.text(fila, "", w - 0.024, -0.059, 1.7, theme.TITLE, theme.GREEN,
+                                  align="right"),
+            })
 
-            left = -self.width / 2 + 0.05
-            cargo = Text(parent=self.body, text="", position=(left, y + 0.028),
-                         scale=1.3, color=color.white, z=0.03)
-            route = Text(parent=self.body, text="", position=(left, y - 0.002),
-                         scale=1.0, color=color.rgb32(140, 200, 255), z=0.03)
-            detail = Text(parent=self.body, text="", position=(left, y - 0.032),
-                          scale=0.92, color=color.rgb32(155, 162, 180), z=0.03)
-            pay = Text(parent=self.body, text="", origin=(1, 0),
-                       position=(self.width / 2 - 0.05, y), scale=1.5,
-                       color=color.rgb32(120, 235, 140), z=0.03)
-
-            self.rows.append({"btn": btn, "cargo": cargo, "route": route,
-                              "detail": detail, "pay": pay})
-
-        self.empty_text = Text(parent=self.body, text="", origin=(0, 0),
-                               position=(0, 0), scale=1.2,
-                               color=color.rgb32(180, 186, 200), z=0.03)
-
-        self.capacity_text = Text(parent=self.body, text="", origin=(1, 0),
-                                  position=(self.width / 2 - 0.03,
-                                            self.height / 2 - 0.06),
-                                  scale=1.15, color=color.rgb32(255, 215, 90), z=0.03)
+        self.empty_text = theme.text(self.body, "", self.width / 2, -self.height / 2 - 0.04, 1.2,
+                                     tint=theme.MUTED, align="center")
+        self.capacity_text = theme.text(self.body, "", self.width - self.pad, -0.062, 1.15,
+                                        theme.BOLD, theme.DARK_GOLD, align="right")
 
     # ------------------------------------------------------------------
     def _accept(self, index: int) -> None:
@@ -74,44 +66,29 @@ class JobBoardPanel(Panel):
     # ------------------------------------------------------------------
     def refresh(self) -> None:
         ctx = self.ctx
-        self.capacity_text.text = f"Capacidad: {ctx.state.capacity:.0f} t"
+        self.put(self.capacity_text, f"Tu camión carga hasta {ctx.state.capacity:.0f} toneladas")
 
+        ofertas = [] if ctx.state.current_job is not None else self.job_system.offers
         if ctx.state.current_job is not None:
-            for row in self.rows:
-                self._hide(row)
-            self.empty_text.text = ("Ya tienes un encargo en curso.\n"
-                                    "Entrégalo o abandónalo (K) para aceptar otro.")
-            return
+            self.put(self.empty_text, "Ya tienes un encargo en curso.\n"
+                                      "Entrégalo, o abandónalo con K, para aceptar otro.")
+        elif not ofertas:
+            self.put(self.empty_text, "Aquí no hay encargos ahora mismo.")
+        else:
+            self.put(self.empty_text, "")
 
-        offers = self.job_system.offers
-        if not offers:
-            for row in self.rows:
-                self._hide(row)
-            self.empty_text.text = "No hay encargos aquí ahora mismo."
-            return
-
-        self.empty_text.text = ""
         for i, row in enumerate(self.rows):
-            if i >= len(offers):
-                self._hide(row)
+            row["root"].enabled = i < len(ofertas)
+            if i >= len(ofertas):
                 continue
-
-            job = offers[i]
+            job = ofertas[i]
             start = ctx.content.city(job.start_city)
             end = ctx.content.city(job.end_city)
-
-            row["btn"].enabled = True
-            row["cargo"].enabled = True
-            row["route"].enabled = True
-            row["detail"].enabled = True
-            row["pay"].enabled = True
-
-            row["cargo"].text = f"{job.cargo_name}  ·  {job.weight:.0f} t"
-            row["route"].text = f"{start.name}  ->  {end.name}"
-            row["detail"].text = (f"{job.distance:.0f} m  ·  "
-                                  f"{job.time_limit:.0f}s de plazo")
-            row["pay"].text = f"$ {job.reward:,}"
-
-    def _hide(self, row) -> None:
-        for key in ("btn", "cargo", "route", "detail", "pay"):
-            row[key].enabled = False
+            cargo = next((c for c in ctx.content.cargo_list() if c.id == job.cargo_id), None)
+            if cargo is not None:
+                row["swatch"].face.color = color.rgb(*(c * 0.72 for c in cargo.color))
+            self.put(row["weight"], f"{job.weight:.0f} t")
+            self.put(row["cargo"], job.cargo_name)
+            self.put(row["route"], f"De {start.name} a {end.name}")
+            self.put(row["detail"], f"{job.distance:.0f} metros en {job.time_limit:.0f} segundos")
+            self.put(row["pay"], money(job.reward))

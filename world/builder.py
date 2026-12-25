@@ -1,38 +1,39 @@
 """
 Construcción del mundo 3D
 =========================
-Terreno, carreteras, ciudades, gasolineras y vegetación.
+Terreno, carreteras, pueblos, gasolineras, vegetación y horizonte.
 
-Tres arreglos importantes respecto al original:
+Dónde va cada cosa sólida lo decide `domain/layout.py`, el mismo trazado que
+usan las colisiones. Aquí solo se dibuja:
 
-1. **Colores.** Todo el proyecto usaba `color.rgb(230, 140, 60)`. En ursina 5
-   eso eran valores 0-255, pero desde ursina 6 `color.rgb()` espera floats
-   0.0-1.0 y NO normaliza: pasaba `Color(230.0, 140.0, 60.0)`, que el GPU
-   recorta a 1.0. Resultado: todo el juego se veía blanco quemado y todas las
-   transparencias (HUD, parabrisas) salían opacas. Aquí se usa `rgb32/rgba32`,
-   que sí toman 0-255.
+  - `mesh.py`       escribe las caras en una sola malla
+  - `shader.py`     la luz del sol y la bruma
+  - `buildings.py`  casas, iglesias, edificios y gasolineras
+  - `nature.py`     árboles, cultivos, montañas, mar y cielo
 
-2. **Arcenes de la carretera.** El original hacía `for side in (-1, 1)` y
-   luego no usaba `side` para nada: las dos franjas blancas se creaban
-   superpuestas en el centro del asfalto en vez de en los bordes. Aquí se
-   desplazan por la perpendicular de verdad.
-
-3. **Rendimiento.** El original creaba ~700 Entity sueltas (unas 540 solo de
-   árboles), una llamada de dibujado cada una. Aquí la vegetación y los
-   edificios se fusionan con `combine()` en unas pocas mallas.
+El mundo entero son unas pocas mallas: el original creaba un objeto por pieza
+y una esfera de miles de caras por árbol, y tardaba casi un minuto en armarse.
 """
 from __future__ import annotations
 
 import math
 import random
+from types import SimpleNamespace
 
-from ursina import (AmbientLight, DirectionalLight, Entity, Sky, Text, Vec3,
-                    color)
-from ursina.models.procedural.cylinder import Cylinder
+from ursina import Entity, Text, Vec3, color
 
 from config.settings import GameConfig
 from content.loader import Content
-from core.mathutils import dist2d
+from core.mathutils import dist2d, point_segment_distance
+from domain.roads import RoadNetwork
+from ui import theme
+from world import buildings, nature
+from world import palette as P
+from world.camera_rig import set_lens
+from world.mesh import MeshBuilder
+from world.shader import SUN, flat_shader
+
+PLAZA = 22.0          # radio de la plaza donde se carga y se entrega
 
 
 class WorldBuilder:
@@ -47,12 +48,18 @@ class WorldBuilder:
             from domain.layout import build_layout
             layout = build_layout(content, config)
         self.layout = layout
+        self.roads = RoadNetwork(content, config.truck.road_half_width)
+        self.rng = random.Random(config.world.tree_seed + 7)
 
         self.root = Entity(name="world_root")
         self.labels: list[Entity] = []
 
-        self._trunk_model = Cylinder(6)
-        self._pole_model = Cylinder(8)
+        # Con el plano cercano en 0,1 las rayas de la vía parpadeaban a lo lejos.
+        set_lens(clip_plane_near=0.5, clip_plane_far=4200)
+
+        self.ground = MeshBuilder()      # suelo, carreteras y horizonte
+        self.solid = MeshBuilder()       # lo que se levanta del suelo
+        self.shadow = MeshBuilder()      # sombras planas
 
         self._build_sky()
         self._build_terrain()
@@ -60,205 +67,455 @@ class WorldBuilder:
         self._build_cities()
         self._build_stations()
         self._build_vegetation()
-        self._build_lighting()
+        self._build_crops()
+
+        self.ground.build(self.root, "ground")
+        self.solid.build(self.root, "solid")
+        sombras = self.shadow.build(self.root, "shadows", shader=flat_shader)
+        sombras.setDepthWrite(False)
+        sombras.setDepthOffset(2)
+
+        self._build_beacon()
 
     def destroy(self) -> None:
         from ursina import destroy
         destroy(self.root)
 
+    @property
+    def triangle_count(self) -> int:
+        return (self.ground.triangle_count + self.solid.triangle_count
+                + self.shadow.triangle_count)
+
+    # ------------------------------------------------------------------
+    # Cielo y suelo
     # ------------------------------------------------------------------
     def _build_sky(self) -> None:
-        self.sky = Sky(color=color.rgb32(120, 175, 245))
+        cielo = MeshBuilder()
+        nature.draw_sky(cielo, 3600.0)
+        self.sky = cielo.build(self.root, "sky", shader=flat_shader, double_sided=True)
+        self.sky.setBin("background", 0)
+        self.sky.setDepthWrite(False)
+
+        nubes = MeshBuilder()
+        nature.draw_clouds(nubes, self.rng)
+        self.clouds = nubes.build(self.root, "clouds")
 
     def _build_terrain(self) -> None:
-        size = self.config.world.terrain_size
-        Entity(parent=self.root, model="plane",
-               scale=(size, 1, size),
-               color=color.rgb32(72, 122, 58),
-               texture="white_cube",
-               texture_scale=(size / 8, size / 8))
-
-        # Muro perimetral bajo: da un límite visible al mundo, en vez de que
-        # el terreno simplemente se acabe en el vacío.
+        """Pasto en triángulos grandes, cada uno de un verde un poco distinto."""
         b = self.config.world.bounds + 6
-        for sx, sz, w, d in ((0, -b, b * 2, 2), (0, b, b * 2, 2),
-                             (-b, 0, 2, b * 2), (b, 0, 2, b * 2)):
-            Entity(parent=self.root, model="cube",
-                   color=color.rgb32(90, 90, 95),
-                   position=(sx, 1.5, sz), scale=(w, 3, d))
+        n = 34
+        paso = 2 * b / n
+        rng = self.rng
+        nodos = []
+        for i in range(n + 1):
+            fila = []
+            for j in range(n + 1):
+                borde = i in (0, n) or j in (0, n)
+                dx = 0.0 if borde else rng.uniform(-0.30, 0.30) * paso
+                dz = 0.0 if borde else rng.uniform(-0.30, 0.30) * paso
+                fila.append((-b + i * paso + dx, -b + j * paso + dz))
+            nodos.append(fila)
+
+        def verde(x, z):
+            v = (math.sin(x * 0.0121 + 1.3) + math.sin(z * 0.0143 - 0.7)
+                 + math.sin((x + z) * 0.0087)) / 3.0
+            base = P.mix(P.GRASS[0], P.GRASS[3] if v > 0 else P.GRASS[2], abs(v))
+            costa = max(0.0, min(1.0, (-z - 470) / 170))
+            return P.shade(P.mix(base, P.SAND, costa * 0.75), rng.uniform(0.955, 1.045))
+
+        for i in range(n):
+            for j in range(n):
+                a, c, d, e = nodos[i][j], nodos[i + 1][j], nodos[i + 1][j + 1], nodos[i][j + 1]
+                for tri in ((a, c, d), (a, d, e)):
+                    x = sum(p[0] for p in tri) / 3
+                    z = sum(p[1] for p in tri) / 3
+                    self.ground.flat(tri, 0.0, verde(x, z))
+
+        nature.draw_mountains(self.ground, b, rng)
+        nature.draw_sea(self.ground, b, rng)
 
     # ------------------------------------------------------------------
+    # Carreteras
+    # ------------------------------------------------------------------
+    def _strip(self, x0, z0, x1, z1, ancho, y, tono) -> None:
+        """Franja recta en el suelo."""
+        largo = math.hypot(x1 - x0, z1 - z0)
+        if largo < 1e-6:
+            return
+        px, pz = (z1 - z0) / largo * ancho / 2, -(x1 - x0) / largo * ancho / 2
+        self.ground.flat(((x0 - px, z0 - pz), (x0 + px, z0 + pz),
+                          (x1 + px, z1 + pz), (x1 - px, z1 - pz)), y, tono)
+
     def _build_roads(self) -> None:
         half = self.config.truck.road_half_width
-        roads = Entity(parent=self.root, name="roads")
+        segs = self.roads.segments
+        rng = self.rng
 
-        for a_id, b_id in self.content.routes:
-            a = self.content.city(a_id)
-            b = self.content.city(b_id)
-            p1 = Vec3(a.x, 0, a.z)
-            p2 = Vec3(b.x, 0, b.z)
-            mid = (p1 + p2) / 2
-            length = (p2 - p1).length()
-            angle = math.degrees(math.atan2(p2.x - p1.x, p2.z - p1.z))
+        def pisa_otra(x, z, propia, margen) -> bool:
+            """Las rayas se cortan donde se junta otra carretera."""
+            return any(s is not propia
+                       and point_segment_distance(x, z, s.ax, s.az, s.bx, s.bz) < margen
+                       for s in segs)
 
-            # Vector "derecha" de la carretera, para colocar los bordes.
-            rad = math.radians(angle)
-            right = Vec3(math.cos(rad), 0, -math.sin(rad))
+        for s in segs:
+            ux, uz = (s.bx - s.ax) / s.length, (s.bz - s.az) / s.length
+            rx, rz = uz, -ux                        # derecha del sentido de avance
+            ini, fin = PLAZA - 1.5, s.length - PLAZA + 1.5
 
-            # Asfalto
-            Entity(parent=roads, model="cube",
-                   color=color.rgb32(58, 58, 62),
-                   position=mid + Vec3(0, 0.04, 0),
-                   scale=(half * 2, 0.08, length),
-                   rotation=(0, angle, 0))
+            # Berma de tierra y asfalto, por tramos con tonos apenas distintos.
+            tramo = 26.0
+            n = max(1, int((fin - ini) / tramo))
+            for i in range(n):
+                a = ini + (fin - ini) * i / n
+                b = ini + (fin - ini) * (i + 1) / n
+                pa = (s.ax + ux * a, s.az + uz * a)
+                pb = (s.ax + ux * b, s.az + uz * b)
+                self._strip(*pa, *pb, half * 2 + 4.6, 0.06,
+                            P.shade(P.DIRT, rng.uniform(0.96, 1.04)))
+                self._strip(*pa, *pb, half * 2, 0.12,
+                            P.shade(P.ASPHALT, rng.uniform(0.96, 1.05)))
 
-            # Arcenes: AHORA sí en los bordes (el original los ponía los dos
-            # encima del centro porque no usaba la variable `side`).
-            for side in (-1, 1):
-                Entity(parent=roads, model="cube",
-                       color=color.rgb32(225, 225, 225),
-                       position=mid + right * (side * (half - 0.35)) + Vec3(0, 0.06, 0),
-                       scale=(0.45, 0.08, length),
-                       rotation=(0, angle, 0))
+            # Rayas de borde
+            paso = 6.0
+            for lado in (-1, 1):
+                k = lado * (half - 0.45)
+                d = ini
+                while d < fin - 0.1:
+                    e = min(fin, d + paso)
+                    xm = s.ax + ux * (d + e) / 2 + rx * k
+                    zm = s.az + uz * (d + e) / 2 + rz * k
+                    if not pisa_otra(xm, zm, s, half + 0.6):
+                        self._strip(s.ax + ux * d + rx * k, s.az + uz * d + rz * k,
+                                    s.ax + ux * e + rx * k, s.az + uz * e + rz * k,
+                                    0.34, 0.20, P.LINE_WHITE)
+                    d = e
 
-            # Línea central discontinua de verdad, no una barra maciza.
-            dashes = max(1, int(length / 14))
-            direction = (p2 - p1).normalized()
-            for i in range(dashes):
-                t = (i + 0.5) / dashes
-                Entity(parent=roads, model="cube",
-                       color=color.rgb32(240, 205, 40),
-                       position=p1 + direction * (length * t) + Vec3(0, 0.07, 0),
-                       scale=(0.3, 0.08, 6),
-                       rotation=(0, angle, 0))
+            # Raya central discontinua
+            d = ini + 4
+            while d + 6 < fin:
+                xm, zm = s.ax + ux * (d + 3), s.az + uz * (d + 3)
+                if not pisa_otra(xm, zm, s, half):
+                    self._strip(s.ax + ux * d, s.az + uz * d,
+                                s.ax + ux * (d + 6), s.az + uz * (d + 6),
+                                0.32, 0.20, P.LINE_YELLOW)
+                d += 14
 
-        roads.combine(auto_destroy=True)
+            # Mojones: dan la sensación de velocidad.
+            d = 58.0
+            while d < s.length - 58.0:
+                for lado in (-1, 1):
+                    k = lado * (half + 1.5)
+                    x, z = s.ax + ux * d + rx * k, s.az + uz * d + rz * k
+                    if not pisa_otra(x, z, s, half + 2.0):
+                        self.solid.box(x, 0, z, 0.32, 1.0, 0.32, P.LINE_WHITE)
+                        self.solid.box(x, 0.62, z, 0.36, 0.20, 0.36, P.RED_TILE)
+                d += 24.0
+
+            self._road_sign(s.a_id, s.b_id, s.ax, s.az, ux, uz, s.length)
+            self._road_sign(s.b_id, s.a_id, s.bx, s.bz, -ux, -uz, s.length)
+
+    def _road_sign(self, desde, hacia, x, z, ux, uz, largo) -> None:
+        """Cartel verde a la salida de cada ciudad, del lado por el que se conduce."""
+        d = 46.0 * self.content.city(desde).size + 12.0
+        k = self.config.truck.road_half_width + 4.4
+        px, pz = x + ux * d + uz * k, z + uz * d - ux * k
+        if self.roads.distance_to_road(px, pz) < self.config.truck.road_half_width + 2.8:
+            # Otra carretera sale casi igual: se corre hasta donde ya se separan.
+            for extra in range(6, 90, 6):
+                px = x + ux * (d + extra) + uz * k
+                pz = z + uz * (d + extra) - ux * k
+                if self.roads.distance_to_road(px, pz) >= self.config.truck.road_half_width + 2.8:
+                    break
+        rumbo = math.degrees(math.atan2(-ux, -uz))      # mira a quien sale de la ciudad
+        nombre = self.content.city(hacia).name
+        ancho = max(7.0, 1.6 + len(nombre) * 0.86)
+        m = self.solid
+        m.push(px, 0, pz, heading=rumbo)
+        for u in (-ancho * 0.32, ancho * 0.32):
+            m.box(u, 0, -0.16, 0.24, 5.9, 0.24, P.STEEL)
+        m.box(0, 3.3, 0, ancho, 2.7, 0.18, (24, 104, 74), bottom=True)
+        m.on_wall("front", 0.09, 0, 3.42, ancho - 0.24, 2.46, P.LINE_WHITE, out=0.02)
+        m.on_wall("front", 0.09, 0, 3.52, ancho - 0.44, 2.26, (24, 104, 74), out=0.05)
+        m.pop()
+        self._shadow_box(px, pz, ancho, 0.2, 6.0, rumbo, desde=3.3)
+
+        cartel = Entity(parent=self.root, position=(px, 0, pz), rotation_y=rumbo + 180)
+        Text(parent=cartel, text=nombre, font=theme.BOLD, origin=(0, 0),
+             position=(0, 5.05, -0.16), scale=46, color=color.white)
+        Text(parent=cartel, text=f"{largo:.0f} m", font=theme.REGULAR, origin=(0, 0),
+             position=(0, 4.02, -0.16), scale=30, color=color.rgb32(*P.GOLD))
+        self.labels.append(cartel)
 
     # ------------------------------------------------------------------
+    # Pueblos
+    # ------------------------------------------------------------------
     def _build_cities(self) -> None:
-        # Los edificios se agrupan por ciudad a partir del trazado compartido.
         por_ciudad: dict[str, list] = {}
         for b in self.layout.buildings:
             por_ciudad.setdefault(b.city_id, []).append(b)
 
         for city in self.content.city_list():
-            pos = Vec3(city.x, 0, city.z)
-            base = color.rgb(*city.color)
-            scale = city.size
+            acento = tuple(c * 255 for c in city.color)
+            self._city_ground(city, acento)
 
-            # Suelo urbano. Se ensancha a 92 para cubrir el anillo de
-            # edificios, que ahora llega hasta ~40 del centro.
-            Entity(parent=self.root, model="plane",
-                   color=color.rgb32(108, 108, 112),
-                   position=pos + Vec3(0, 0.06, 0),
-                   scale=(92 * scale, 1, 92 * scale))
+            casas = por_ciudad.get(city.id, [])
+            capital = "shop" in city.services
+            # La iglesia ocupa la huella más grande que quede hacia la plaza.
+            iglesia = max(casas, key=lambda b: (b.width * b.depth, b.height), default=None)
+            for b in casas:
+                self._place_building(b, city, acento, b is iglesia, capital)
 
-            # Zona de carga/descarga
-            Entity(parent=self.root, model="plane",
-                   color=color.rgb32(40, 190, 90),
-                   position=pos + Vec3(0, 0.12, 0),
-                   scale=(2 * self.config.world.delivery_radius * 0.7, 1,
-                          2 * self.config.world.delivery_radius * 0.7))
+            self._bunting(city, acento)
+            self._city_label(city, acento)
 
-            # Edificios: se fusionan en una sola malla por ciudad.
-            block = Entity(parent=self.root, name=f"city_{city.id}")
-            for b in por_ciudad.get(city.id, ()):
-                centro = Vec3(b.x, b.height / 2, b.z)
-                wall = color.rgb(
-                    min(1.0, city.color[0] * b.shade),
-                    min(1.0, city.color[1] * b.shade),
-                    min(1.0, city.color[2] * b.shade),
-                )
-                Entity(parent=block, model="cube", color=wall,
-                       position=centro, scale=(b.width, b.height, b.depth))
-                # Franja de ventanas en las cuatro caras
-                caras = (
-                    ((b.width * 0.72, b.height * 0.55, 0.12),
-                     (0, 0, b.depth / 2 + 0.06)),
-                    ((0.12, b.height * 0.55, b.depth * 0.72),
-                     (b.width / 2 + 0.06, 0, 0)),
-                )
-                for face, off in caras:
-                    for sign in (1, -1):
-                        Entity(parent=block, model="cube",
-                               color=color.rgb32(38, 48, 68),
-                               position=centro + Vec3(off[0] * sign, off[1],
-                                                      off[2] * sign),
-                               scale=face)
-            block.combine(auto_destroy=True)
+    def _city_ground(self, city, acento) -> None:
+        """Adoquín alrededor y plaza redonda en el centro."""
+        m, rng = self.ground, self.rng
+        lado = 46.0 * city.size
+        n = 12
+        paso = 2 * lado / n
+        for i in range(n):
+            for j in range(n):
+                # Esquinas cortadas, para que no sea un cuadrado perfecto.
+                if (i in (0, n - 1)) and (j in (0, n - 1)):
+                    continue
+                x, z = city.x - lado + i * paso, city.z - lado + j * paso
+                m.flat(((x, z), (x + paso, z), (x + paso, z + paso), (x, z + paso)), 0.09,
+                       P.shade(rng.choice(P.STONE), rng.uniform(0.97, 1.03)))
 
-            # Cartel con el nombre. Va suelto porque el texto no se puede fusionar.
-            label = Text(text=city.name, parent=self.root,
-                         position=pos + Vec3(0, 34 * scale, 0),
-                         color=color.white, scale=22, billboard=True)
-            self.labels.append(label)
+        gajos = 32
+        for r0, r1, y, tono in ((0.0, PLAZA, 0.22, (222, 210, 182)),
+                                (PLAZA - 1.5, PLAZA - 0.5, 0.26, P.GOLD),
+                                (PLAZA - 4.0, PLAZA - 3.4, 0.26, acento)):
+            for i in range(gajos):
+                a, b = i * math.tau / gajos, (i + 1) * math.tau / gajos
+                pts = [(city.x + r1 * math.cos(a), city.z + r1 * math.sin(a)),
+                       (city.x + r1 * math.cos(b), city.z + r1 * math.sin(b))]
+                if r0 > 0:
+                    pts += [(city.x + r0 * math.cos(b), city.z + r0 * math.sin(b)),
+                            (city.x + r0 * math.cos(a), city.z + r0 * math.sin(a))]
+                else:
+                    pts.append((city.x, city.z))
+                m.flat(pts, y, P.shade(tono, 1.0 if r0 else rng.uniform(0.97, 1.03)))
+        # Estrella de ocho puntas en el piso
+        for i in range(8):
+            a = i * math.tau / 8
+            largo = PLAZA * (0.60 if i % 2 == 0 else 0.42)
+            punta = (city.x + largo * math.cos(a), city.z + largo * math.sin(a))
+            for giro in (-1, 1):
+                b = a + giro * math.tau / 16
+                m.flat(((city.x, city.z), punta,
+                        (city.x + PLAZA * 0.20 * math.cos(b), city.z + PLAZA * 0.20 * math.sin(b))),
+                       0.26, P.shade(acento, 1.10 if giro > 0 else 0.92))
 
+    def _place_building(self, b, city, acento, iglesia, capital) -> None:
+        # La fachada mira hacia la plaza.
+        dx, dz = city.x - b.x, city.z - b.z
+        if abs(dx) > abs(dz):
+            rumbo, w, d = (90 if dx > 0 else 270), b.depth, b.width
+        else:
+            rumbo, w, d = (0 if dz > 0 else 180), b.width, b.depth
+
+        rng = random.Random(int(b.x * 13 + b.z * 7) & 0xFFFF)
+        m = self.solid
+        m.push(b.x, 0, b.z, heading=rumbo)
+        if iglesia:
+            buildings.church(m, w, d, acento, rng)
+            alto = 15.0
+        elif capital and b.height > 12.5:
+            buildings.block(m, w, d, b.height, acento, rng)
+            alto = max(3, int(b.height / 3.6)) * 3.6 + 1.0
+        else:
+            pisos = 2 if b.height > 9.5 else 1
+            buildings.house(m, w, d, pisos, acento, rng)
+            alto = buildings.FLOOR * pisos + 1.8
+        m.pop()
+        self._shadow_box(b.x, b.z, b.width, b.depth, alto)
+
+    def _bunting(self, city, acento) -> None:
+        """Festones de banderines sobre la plaza, más altos que la cámara."""
+        colores = [acento, P.GOLD, P.RED_TILE, P.TEAL, P.BLUE, (236, 110, 150)]
+        r, alto, m = 27.0 * city.size + 1.5, 13.6, self.solid
+        nudos = 8
+        k = 0
+        for i in range(nudos):
+            a, b = (i + 0.5) * math.tau / nudos, (i + 3.5) * math.tau / nudos
+            if i % 2:
+                continue
+            x0, z0 = city.x + r * math.cos(a), city.z + r * math.sin(a)
+            x1, z1 = city.x + r * math.cos(b), city.z + r * math.sin(b)
+            largo = math.hypot(x1 - x0, z1 - z0)
+            ux, uz = (x1 - x0) / largo, (z1 - z0) / largo
+            n = int(largo / 1.7)
+            for j in range(n):
+                t = (j + 0.5) / n
+                y = alto - 2.0 * math.sin(math.pi * t) * 0.8
+                x, z = x0 + ux * largo * t, z0 + uz * largo * t
+                pts = [(x - ux * 0.6, y, z - uz * 0.6), (x + ux * 0.6, y, z + uz * 0.6),
+                       (x, y - 1.25, z)]
+                tono = colores[k % len(colores)]
+                k += 1
+                m.face(pts, tono, (x - uz, y - 0.4, z + ux))
+                m.face(pts, tono, (x + uz, y - 0.4, z - ux))
+            for (x, z) in ((x0, z0), (x1, z1)):
+                m.prism(x, z, 0, alto + 0.3, 0.16, 0.12, 5, P.WOOD)
+
+    def _city_label(self, city, acento) -> None:
+        ancla = Entity(parent=self.root, position=(city.x, 31 * city.size + 4, city.z),
+                       billboard=True, scale=18)
+        theme.tag(ancla, city.name, acento)
+        self.labels.append(ancla)
+
+    # ------------------------------------------------------------------
+    # Gasolineras
     # ------------------------------------------------------------------
     def _build_stations(self) -> None:
-        """Gasolineras de carretera. En el original no existían: no había
-        forma alguna de repostar y la partida moría sin remedio."""
         for st in self.content.stations.values():
-            pos = Vec3(st.x, 0, st.z)
+            m, rng = self.ground, self.rng
+            for i in range(6):
+                for j in range(6):
+                    x, z = st.x - 15 + i * 5, st.z - 15 + j * 5
+                    m.flat(((x, z), (x + 5, z), (x + 5, z + 5), (x, z + 5)), 0.09,
+                           P.shade((186, 184, 176), rng.uniform(0.96, 1.04)))
+            piezas = [SimpleNamespace(x=p.x - st.x, z=p.z - st.z, width=p.width,
+                                      depth=p.depth, kind=p.kind)
+                      for p in self.layout.props if p.station_id == st.id]
+            self.solid.push(st.x, 0, st.z)
+            buildings.fuel_station(self.solid, piezas)
+            self.solid.pop()
+            self._shadow_box(st.x, st.z, 18.4, 12.4, 7.7, desde=6.8)
+            self._shadow_box(st.x, st.z + 9.0, 12.0, 5.0, 5.0)
 
-            Entity(parent=self.root, model="plane",
-                   color=color.rgb32(120, 120, 125),
-                   position=pos + Vec3(0, 0.08, 0), scale=(28, 1, 28))
+            ancla = Entity(parent=self.root, position=(st.x, 11.0, st.z),
+                           billboard=True, scale=9)
+            theme.tag(ancla, f"{st.name}  ${st.fuel_price:.1f}/L", P.RED_TILE)
+            self.labels.append(ancla)
 
-            # Marquesina
-            Entity(parent=self.root, model="cube",
-                   color=color.rgb32(235, 235, 240),
-                   position=pos + Vec3(0, 7.2, 0), scale=(18, 0.7, 12))
-            for px, pz in ((-7.5, -4.5), (7.5, -4.5), (-7.5, 4.5), (7.5, 4.5)):
-                Entity(parent=self.root, model=self._pole_model,
-                       color=color.rgb32(200, 200, 205),
-                       position=pos + Vec3(px, 3.6, pz), scale=(0.5, 7.2, 0.5))
-
-            # Surtidores
-            for px in (-3.0, 3.0):
-                Entity(parent=self.root, model="cube",
-                       color=color.rgb32(220, 80, 50),
-                       position=pos + Vec3(px, 1.1, 0), scale=(1.2, 2.2, 2.0))
-
-            # Tienda
-            Entity(parent=self.root, model="cube",
-                   color=color.rgb32(230, 225, 210),
-                   position=pos + Vec3(0, 2.0, 9.0), scale=(12, 4, 5))
-
-            label = Text(text=f"{st.name}  ${st.fuel_price:.1f}/L",
-                         parent=self.root,
-                         position=pos + Vec3(0, 11, 0),
-                         color=color.rgb32(255, 220, 120),
-                         scale=14, billboard=True)
-            self.labels.append(label)
-
+    # ------------------------------------------------------------------
+    # Vegetación
     # ------------------------------------------------------------------
     def _build_vegetation(self) -> None:
-        """
-        Vegetación fusionada. El original creaba 2 Entity por árbol (~540
-        objetos, ~540 llamadas de dibujado). Aquí acaban en 2 mallas.
-        """
-        trunks = Entity(parent=self.root, name="trunks")
-        canopies = Entity(parent=self.root, name="canopies")
-
+        rng = self.rng
         for t in self.layout.trees:
-            Entity(parent=trunks, model=self._trunk_model,
-                   color=color.rgb32(96, 62, 32),
-                   position=(t.x, t.height * 0.3, t.z),
-                   scale=(t.trunk_radius, t.height * 0.6, t.trunk_radius))
-
-            Entity(parent=canopies, model="sphere",
-                   color=color.rgb32(*t.green),
-                   position=(t.x, t.height * 0.9, t.z),
-                   scale=(t.width * 2.9, t.width * 2.6, t.width * 2.9))
-
-        trunks.combine(auto_destroy=True)
-        canopies.combine(auto_destroy=True)
+            tipo = nature.kind_of_tree(t, rng)
+            nature.draw_tree(self.solid, t, tipo, rng)
+            self._shadow_round(t.x, t.z, nature.tree_shadow_radius(tipo, t),
+                               t.height * (1.35 if tipo == "palm" else 0.78))
         self.tree_count = len(self.layout.trees)
 
+        b = self.config.world.bounds - 8
+        for i in range(620):
+            x, z = rng.uniform(-b, b), rng.uniform(-b, b)
+            if self._occupied(x, z, 9.0, 3.0):
+                continue
+            if i % 5 == 0:
+                nature.draw_stone(self.solid, x, z, rng)
+            elif i % 5 < 3:
+                nature.draw_bush(self.solid, x, z, rng)
+            else:
+                nature.draw_flowers(self.solid, x, z, rng)
+
+    def _build_crops(self) -> None:
+        """Lotes sembrados cerca de las carreteras, que es donde se ven."""
+        rng = self.rng
+        puestos: list[tuple[float, float, float]] = []
+        for s in self.roads.segments:
+            ux, uz = (s.bx - s.ax) / s.length, (s.bz - s.az) / s.length
+            rumbo = math.degrees(math.atan2(ux, uz))
+            d = 82.0
+            while d < s.length - 82.0:
+                for lado in (-1, 1):
+                    if rng.random() < 0.42:
+                        continue
+                    w, h = rng.uniform(22, 36), rng.uniform(26, 44)
+                    k = lado * (self.config.truck.road_half_width + 9 + w / 2)
+                    x, z = s.ax + ux * d + uz * k, s.az + uz * d - ux * k
+                    r = math.hypot(w, h) / 2
+                    if (self._occupied(x, z, w / 2 + 6, r)
+                            or any(dist2d(x, z, px, pz) < r + pr for px, pz, pr in puestos)):
+                        continue
+                    puestos.append((x, z, r * 0.92))
+                    nature.draw_crop(self.solid, x, z, w, h, rumbo, rng.choice(nature.CROPS), rng)
+                d += rng.uniform(44, 62)
+        self.crop_count = len(puestos)
+
+    def _occupied(self, x, z, road_gap, radius) -> bool:
+        """¿Hay carretera, pueblo o gasolinera ahí?"""
+        if self.roads.distance_to_road(x, z) < road_gap:
+            return True
+        if any(dist2d(x, z, c.x, c.z) < 50 * c.size + radius for c in self.content.city_list()):
+            return True
+        return any(dist2d(x, z, s.x, s.z) < 22 + radius for s in self.content.stations.values())
+
     # ------------------------------------------------------------------
-    def _build_lighting(self) -> None:
-        self.sun = DirectionalLight(parent=self.root, shadows=True,
-                                    rotation=(45, -55, 0),
-                                    color=color.rgb32(255, 250, 235))
-        self.ambient = AmbientLight(parent=self.root,
-                                    color=color.rgba32(150, 160, 190, 110))
+    # Sombras: polígonos planos en el suelo
+    # ------------------------------------------------------------------
+    _SHADOW = (18, 34, 74)
+
+    def _shadow_box(self, x, z, w, d, alto, heading=0.0, desde=0.0) -> None:
+        kx, kz = -SUN[0] / SUN[1], -SUN[2] / SUN[1]
+        rad = math.radians(heading)
+        s, c = math.sin(rad), math.cos(rad)
+        base = []
+        for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            lx, lz = a * w / 2, b * d / 2
+            base.append((x + lx * c + lz * s, z + lz * c - lx * s))
+        puntos = [(p[0] + kx * h, p[1] + kz * h) for h in (desde, alto) for p in base]
+        self.shadow.flat(_convex_hull(puntos), 0.30, self._SHADOW, alpha=0.26)
+
+    def _shadow_round(self, x, z, r, alto) -> None:
+        kx, kz = -SUN[0] / SUN[1], -SUN[2] / SUN[1]
+        cx, cz = x + kx * alto, z + kz * alto
+        self.shadow.flat([(cx + r * math.cos(i * math.tau / 9), cz + r * math.sin(i * math.tau / 9))
+                          for i in range(9)], 0.30, self._SHADOW, alpha=0.24)
+
+    # ------------------------------------------------------------------
+    # Columna de luz sobre el destino
+    # ------------------------------------------------------------------
+    def _build_beacon(self) -> None:
+        m = MeshBuilder()
+        lados, radio, alto = 20, PLAZA - 1.0, 95.0
+        for i in range(lados):
+            a, b = i * math.tau / lados, (i + 1) * math.tau / lados
+            q = [(radio * math.cos(a), 0.3, radio * math.sin(a), 0.34),
+                 (radio * math.cos(b), 0.3, radio * math.sin(b), 0.34),
+                 (radio * math.cos(b), alto, radio * math.sin(b), 0.0),
+                 (radio * math.cos(a), alto, radio * math.sin(a), 0.0)]
+            for tri in ((0, 1, 2), (0, 2, 3)):
+                for n in tri:
+                    x, y, z, alfa = q[n]
+                    m.vertices.extend((x, y, z))
+                    m.normals.extend((0.0, 1.0, 0.0))
+                    m.colors.extend((1.0, 1.0, 1.0, alfa))
+        self.beacon = m.build(self.root, "beacon", shader=flat_shader, double_sided=True,
+                              enabled=False)
+        self.beacon.setDepthWrite(False)
+
+    def set_target(self, position, loading: bool = True) -> None:
+        """Señala dónde hay que ir. `None` apaga la señal."""
+        self.beacon.enabled = position is not None
+        if position is not None:
+            self.beacon.position = Vec3(position[0], 0, position[2])
+            self.beacon.color = (color.rgb32(120, 206, 255) if loading
+                                 else color.rgb32(255, 204, 70))
+
+
+# ----------------------------------------------------------------------
+def _convex_hull(points):
+    """Envolvente convexa (Andrew), en pares (x, z)."""
+    pts = sorted(set(points))
+    if len(pts) < 3:
+        return pts
+
+    def cruz(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    mitades = []
+    for orden in (pts, pts[::-1]):
+        media = []
+        for p in orden:
+            while len(media) >= 2 and cruz(media[-2], media[-1], p) <= 0:
+                media.pop()
+            media.append(p)
+        mitades.append(media[:-1])
+    return mitades[0] + mitades[1]

@@ -18,6 +18,7 @@ Controles
   J                     ver los encargos disponibles
   K                     abandonar el encargo actual (con multa)
   F5                    guardar
+  P                     tomar una foto
   ESC                   pausa
 
 Este archivo solo arranca el juego. Toda la lógica vive en:
@@ -55,6 +56,8 @@ def main() -> int:
 
     try:
         game = Game()
+        if "--comprobar" in sys.argv:
+            return game.self_check()
     except ContentError as e:
         # Un JSON mal escrito se explica en claro, no como un KeyError pelado.
         print("=" * 70)

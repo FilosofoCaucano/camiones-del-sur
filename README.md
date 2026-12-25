@@ -1,22 +1,28 @@
 [![Portada: una maqueta facetada del proyecto](docs/cover.jpg)](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html)
 
-# Camiones Del Sur 3D
+# Camiones del Sur
 
 [![tests](https://github.com/FilosofoCaucano/camiones-del-sur/actions/workflows/tests.yml/badge.svg)](https://github.com/FilosofoCaucano/camiones-del-sur/actions/workflows/tests.yml)
 
-> **English:** A 3D truck-driving simulator built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The game and documentation are in Spanish.
+**[Bájalo para Windows](https://github.com/FilosofoCaucano/camiones-del-sur/releases/latest/download/CamionesDelSur.exe)**, sin instalar nada. También puedes leer [la historia del proyecto, con imágenes](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html).
 
-**[La historia del proyecto, con imágenes](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html)**
+> **English:** A 3D truck-driving game built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The whole low-poly country is written by code as a few meshes, with no model files. The game and its documentation are in Spanish.
 
-![El camión entre Bogotá y Barranquilla, con el encargo, la gasolina y el minimapa](docs/captura.jpg)
+![El camión llega a Bogotá con la carga; al fondo, la columna de luz que marca la plaza](docs/captura.jpg)
 
-Simulador de transporte por carretera hecho con [ursina](https://www.ursinaengine.org/) (Python + Panda3D).
+Simulador de transporte por carretera hecho con [ursina](https://www.ursinaengine.org/) (Python + Panda3D). Escoges un encargo, conduces hasta la ciudad donde está la mercancía, la cargas, la llevas a su destino y cobras. Con lo que ganas mejoras el camión.
 
-Coges un encargo, conduces hasta la ciudad donde está la mercancía, la cargas, la llevas a su destino y cobras. Con lo que ganas mejoras el camión.
+| | |
+|---|---|
+| ![El menú, con el camión en la plaza de Bogotá](docs/menu.jpg) | ![El tablón de encargos](docs/encargos.jpg) |
 
 ---
 
 ## Cómo jugar
+
+Con el ejecutable: ábrelo y ya. Windows puede avisar que el programa no está firmado; en ese caso, *Más información* y *Ejecutar de todas formas*.
+
+Desde el código, con Python 3.10 o más nuevo:
 
 ```bash
 pip install -r requirements.txt
@@ -38,14 +44,15 @@ python main.py
 | `J` | Ver los encargos disponibles |
 | `K` | Abandonar el encargo actual (con multa) |
 | `F5` | Guardar |
+| `P` | Tomar una foto |
 | `ESC` | Pausa |
 
 ### El ciclo de juego
 
 1. Párate en una ciudad y pulsa `J` para ver los encargos.
 2. Acepta uno. **Conduce** hasta la ciudad de origen: no hay teletransporte.
-3. Párate en la zona verde para cargar. Ahí arranca el cronómetro.
-4. Lleva la carga a destino y párate en la zona verde para entregar.
+3. Párate en la plaza de la ciudad, donde está la columna de luz azul, para cargar. Ahí arranca el cronómetro.
+4. Lleva la carga a la columna dorada y párate en esa plaza para entregar.
 5. Cobras. Llegar pronto suma, llegar tarde resta, y llegar con el camión destrozado resta más.
 
 Cuidado con la gasolina: el consumo sube con la velocidad, con el peso y si vas campo a través. Si te quedas tirado sin dinero, una grúa te lleva a la gasolinera más cercana.
@@ -81,10 +88,16 @@ systems/           una mecánica por archivo
   driving.py  collision.py  fuel.py  damage.py  jobs.py  services.py
 
 world/             lo que se ve en 3D
-  builder.py  truck_view.py  camera_rig.py
+  mesh.py          escribe caras en una sola malla
+  shader.py        la luz del sol y la bruma
+  builder.py       terreno, carreteras, pueblos y gasolineras
+  buildings.py     casas, iglesias y edificios
+  nature.py        árboles, cultivos, montañas, mar y cielo
+  truck_view.py    la tractomula
+  camera_rig.py    las tres cámaras
 
-ui/                HUD y paneles
-  hud.py  panel.py  shop.py  jobboard.py  pause.py
+ui/                tablero y paneles
+  theme.py  hud.py  panel.py  shop.py  jobboard.py  pause.py
 
 content/data/      CONTENIDO EN JSON — editable sin programar
   cities.json  cargo.json  upgrades.json
@@ -157,18 +170,34 @@ Y regístralo en la lista de `scenes/drive_scene.py`. No hay que tocar ningún s
 
 ---
 
+## El mundo se dibuja solo
+
+No hay ni un modelo 3D en el repositorio: las casas, la iglesia, los cafetales, las montañas y la tractomula son código que escribe triángulos en una lista (`world/mesh.py`).
+
+La primera versión creaba un objeto por pieza y una esfera de miles de caras por árbol, y al final lo fundía todo. Medido en el mismo portátil, sin tarjeta gráfica aparte:
+
+| | Antes | Ahora |
+|---|---|---|
+| Armar el mundo | 27 s | 1,2 s |
+| Triángulos | 302.000 | 122.000 |
+| Cuadros por segundo, sin límite de pantalla | 48 | 65 |
+
+Lo que se ve y lo que choca salen del mismo trazado (`domain/layout.py`), y hay pruebas que revisan que ninguna casa se salga de su huella.
+
+---
+
 ## Tests
 
 ```bash
-python tests/test_domain.py     # reglas del juego, sin ventana, <1 s
-python tests/test_collision.py  # choques y trazado del mundo, sin ventana
-python tests/smoke_test.py      # arranca de verdad, conduce y comprueba el ciclo entero
-python tests/screenshot.py x.png  # captura una imagen para revisar el aspecto
+python -m pytest tests -q         # reglas, choques y mundo, sin ventana, unos 3 s
+python tests/smoke_test.py        # abre el juego, conduce y comprueba el ciclo entero
+python tests/screenshot.py x.png  # una foto; también: menu, encargos, taller
+python main.py --comprobar        # arranca todo sin ventana y sale
 ```
 
-Si tienes pytest: `python -m pytest tests/test_domain.py -q`.
+En cada cambio, GitHub corre las pruebas, conduce el juego en una pantalla virtual y arma el ejecutable de Windows.
 
-Muchos tests están escritos como **regresiones de bugs concretos** que tenía la versión anterior, y el nombre lo dice: `test_create_job_no_se_cuelga_si_nada_cabe`, `test_el_bono_esta_acotado`, `test_no_se_sale_del_mundo`.
+Muchas pruebas están escritas como **regresiones de errores concretos** de la versión anterior, y el nombre lo dice: `test_create_job_no_se_cuelga_si_nada_cabe`, `test_el_bono_esta_acotado`, `test_no_se_sale_del_mundo`.
 
 ---
 
@@ -179,3 +208,9 @@ El proyecto está fijado a **ursina 8.x** en `requirements.txt`, y no es un capr
 En ursina 5, `color.rgb(230, 140, 60)` tomaba enteros de 0 a 255. Desde ursina 6, `color.rgb()` espera floats de 0.0 a 1.0 y **no normaliza**: devuelve `Color(230.0, 140.0, 60.0)`, que la tarjeta recorta a 1.0. El código heredado usaba esa forma en 35 sitios, así que todo el juego se veía blanco quemado y todas las transparencias salían opacas — sin un solo error en consola.
 
 La equivalencia 0-255 ahora es `color.rgb32()` / `color.rgba32()`, que es lo que usa el proyecto. Si algún día subes de major de ursina, revisa esto primero.
+
+---
+
+## Créditos
+
+Letras [Rubik](https://github.com/googlefonts/rubik) y [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), ambas con licencia SIL Open Font (los textos están en `assets/fonts/`). El código es MIT.

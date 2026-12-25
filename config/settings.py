@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class WindowConfig:
-    title: str = "Camiones Del Sur 3D"
+    title: str = "Camiones del Sur"
     width: int = 1280
     height: int = 720
     borderless: bool = False
@@ -83,10 +83,12 @@ class EconomyConfig:
 
 @dataclass
 class CameraConfig:
-    distance: float = 24.0
-    height: float = 11.0
+    distance: float = 23.0
+    height: float = 9.0
     smooth: float = 5.5
-    look_height: float = 2.0
+    look_height: float = 2.6
+    fov: float = 54.0
+    cockpit_fov: float = 78.0
     # Vistas disponibles, se rotan con la tecla C.
     modes: tuple = ("chase", "far", "cockpit")
 

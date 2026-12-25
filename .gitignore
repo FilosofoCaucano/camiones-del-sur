@@ -13,6 +13,12 @@ err.txt
 
 # Partidas guardadas (progreso local del jugador)
 savegame.json
+fotos/
+
+# Ejecutable
+build/
+dist/
+*.spec
 
 # Editores / SO
 .vscode/
