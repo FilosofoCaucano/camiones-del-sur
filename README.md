@@ -1,12 +1,14 @@
+[![Portada: una maqueta facetada del proyecto](docs/cover.jpg)](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html)
+
 # Camiones Del Sur 3D
 
 [![tests](https://github.com/FilosofoCaucano/camiones-del-sur/actions/workflows/tests.yml/badge.svg)](https://github.com/FilosofoCaucano/camiones-del-sur/actions/workflows/tests.yml)
 
 > **English:** A 3D truck-driving simulator built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The game and documentation are in Spanish.
 
-![El camión entre Bogotá y Barranquilla, con el encargo, la gasolina y el minimapa](docs/captura.jpg)
+**[La historia del proyecto, con imágenes](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html)**
 
-> **English:** A 3D truck-driving game built with Python and ursina. Take a job, drive to pick up the cargo, deliver it on time and spend the earnings on truck upgrades. The game rules are separate from the graphics, so they can be tested without opening a window. The game and its documentation are in Spanish.
+![El camión entre Bogotá y Barranquilla, con el encargo, la gasolina y el minimapa](docs/captura.jpg)
 
 Simulador de transporte por carretera hecho con [ursina](https://www.ursinaengine.org/) (Python + Panda3D).
 
