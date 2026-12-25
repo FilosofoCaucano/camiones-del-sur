@@ -68,7 +68,7 @@ class FuelSystem(System):
                 self._warned_low = True
                 name, price, dist = ctx.nearest_refuel()
                 ctx.bus.emit(Events.NOTIFY,
-                             text=f"Queda poca gasolina — {name} a {dist:.0f} m",
+                             text=f"Queda poca gasolina. {name} está a {dist:.0f} m",
                              kind="warn")
         else:
             self._warned_low = False

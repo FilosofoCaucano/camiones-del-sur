@@ -58,11 +58,11 @@
     ["cartagena", "barranquilla"]
   ],
 
-  "_stations_comment": "Gasolineras en carretera. Antes NO existía forma de repostar y la partida moría a los ~8 minutos.",
+  "_stations_comment": "Gasolineras al lado de la carretera, con el centro a unos 20 m del eje: más cerca, los surtidores quedan en plena vía; más lejos, nadie llega. Hay una prueba que lo revisa.",
   "fuel_stations": [
-    { "id": "est_norte",   "name": "El Alto",    "pos": [180, 0, -280], "fuel_price": 2.4 },
-    { "id": "est_centro",  "name": "La Mesa",    "pos": [140, 0, -90],  "fuel_price": 2.2 },
-    { "id": "est_sur",     "name": "Río Verde",  "pos": [-90, 0, 130],  "fuel_price": 2.1 },
-    { "id": "est_oeste",   "name": "Puerto Sol", "pos": [-210, 0, -110],"fuel_price": 2.3 }
+    { "id": "est_norte",   "name": "El Alto",    "pos": [95, 0, -320],  "fuel_price": 2.4 },
+    { "id": "est_centro",  "name": "La Mesa",    "pos": [125, 0, -117], "fuel_price": 2.2 },
+    { "id": "est_sur",     "name": "Río Verde",  "pos": [-99, 0, 115],  "fuel_price": 2.1 },
+    { "id": "est_oeste",   "name": "Puerto Sol", "pos": [-63, 0, -260], "fuel_price": 2.3 }
   ]
 }

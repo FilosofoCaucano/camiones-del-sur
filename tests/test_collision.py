@@ -285,6 +285,20 @@ def test_se_puede_llegar_conduciendo_al_centro_de_cada_ciudad():
     assert not fallos, f"no se pudo llegar al centro de: {fallos}"
 
 
+def test_las_gasolineras_estan_al_borde_de_la_via():
+    """Dos tenían los surtidores en plena carretera y otra quedaba a 200 m de todas."""
+    from domain.roads import RoadNetwork
+    ancho = CONFIG.truck.road_half_width
+    vias = RoadNetwork(CONTENT, ancho)
+
+    for st in CONTENT.stations.values():
+        assert vias.distance_to_road(st.x, st.z) < 26.0, f"{st.name} queda lejos de la vía"
+        for p in (p for p in LAYOUT.props if p.station_id == st.id):
+            for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                d = vias.distance_to_road(p.x + sx * p.width / 2, p.z + sz * p.depth / 2)
+                assert d > ancho + 1.5, f"{p.kind} de {st.name} a {d:.1f} m del eje"
+
+
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
     fallos = 0

@@ -47,3 +47,9 @@ def point_segment_distance(px: float, pz: float,
         return dist2d(px, pz, ax, az)
     t = clamp(((px - ax) * dx + (pz - az) * dz) / len_sq, 0.0, 1.0)
     return dist2d(px, pz, ax + t * dx, az + t * dz)
+
+
+def money(amount) -> str:
+    """Plata con punto de miles, como se escribe en Colombia: $2.227."""
+    signo = "-" if amount < 0 else ""
+    return f"{signo}${abs(int(round(amount))):,}".replace(",", ".")

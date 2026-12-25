@@ -11,13 +11,19 @@ Aquí nada ocurre hasta que alguien llama a `Game().run()`.
 """
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+
+from panda3d.core import Filename
 from ursina import Entity, Ursina, application, time, window
 
 from config.settings import CONFIG, GameConfig
 from content.loader import Content, ContentError, load_content
-from core.events import EventBus
-from core.save import SaveManager
+from core.events import EventBus, Events
+from core.save import SaveManager, photos_folder
 from core.scene import SceneManager
+
+ICON = Path(__file__).resolve().parent.parent / "assets" / "icon.ico"
 
 
 class Game:
@@ -28,24 +34,26 @@ class Game:
         self.scenes = SceneManager()
         self.ctx = None
         self.ursina: Ursina | None = None
+        self._world = None
 
         # El contenido se carga ANTES de abrir la ventana: si un JSON está mal,
         # el error se ve en la consola y no detrás de una ventana en negro.
         self.content: Content = load_content()
 
     # ------------------------------------------------------------------
-    def _setup_window(self) -> None:
+    def _setup_window(self, window_type: str = "onscreen") -> None:
         w = self.config.window
         self.ursina = Ursina(
             title=w.title,
+            icon=Filename.fromOsSpecific(str(ICON)),
             borderless=w.borderless,
             fullscreen=w.fullscreen,
             vsync=w.vsync,
             size=(w.width, w.height),
             development_mode=False,
+            editor_ui_enabled=False,
+            window_type=window_type,
         )
-        window.exit_button.visible = False
-        window.fps_counter.enabled = True
 
     def _register_scenes(self) -> None:
         from scenes.drive_scene import DriveScene
@@ -53,6 +61,16 @@ class Game:
 
         self.scenes.register(MenuScene(self))
         self.scenes.register(DriveScene(self))
+
+    def get_world(self):
+        """
+        El mundo se construye una sola vez y lo comparten el menú y la partida.
+        El trazado es siempre el mismo, así que no hay nada que rehacer.
+        """
+        if self._world is None:
+            from world.builder import WorldBuilder
+            self._world = WorldBuilder(self.content, self.config)
+        return self._world
 
     # ------------------------------------------------------------------
     def run(self) -> None:
@@ -68,11 +86,42 @@ class Game:
                 game.scenes.update(time.dt)
 
             def input(self, key):
-                game.scenes.input(key)
+                if key == "p":
+                    game.take_photo()
+                else:
+                    game.scenes.input(key)
 
         self._loop = _Loop()
         self.scenes.go_to("menu")
         self.ursina.run()
+
+    def take_photo(self) -> None:
+        folder = photos_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / datetime.now().strftime("%Y-%m-%d_%H-%M-%S.png")
+        if application.base.win.saveScreenshot(Filename.fromOsSpecific(str(path))):
+            self.bus.emit(Events.NOTIFY, text=f"Foto guardada en {folder.name}", kind="good")
+
+    def self_check(self) -> int:
+        """
+        Arranca todo sin ventana, conduce unos segundos y sale: `--comprobar`.
+        Lo usa GitHub para saber que al ejecutable no le falta ningún archivo.
+        """
+        self.saves.path = self.saves.path.with_name("comprobacion.json")
+        self._setup_window(window_type="none")
+        self._register_scenes()
+        self.scenes.go_to("menu")
+        self.scenes.update(1 / 60)
+        self.scenes.go_to("drive", load_save=False)
+        for _ in range(120):
+            self.scenes.update(1 / 60)
+        self.scenes.current.on_input("j")
+        self.scenes.update(1 / 60)
+        ok = self.saves.save(self.ctx)
+        self.saves.delete()
+        print(f"todo en orden: {self._world.triangle_count} triángulos" if ok
+              else "no se pudo guardar la partida")
+        return 0 if ok else 1
 
     def quit(self) -> None:
         if self.ctx is not None:

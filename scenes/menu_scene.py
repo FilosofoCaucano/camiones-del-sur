@@ -1,60 +1,94 @@
 """
 Menú principal
 ==============
-El juego original arrancaba directo a conducir y ESC mataba el proceso.
+El mundo del juego de fondo, con el camión en la plaza y la cámara dando la
+vuelta despacio. Es el mismo mundo que se usa al jugar, así que al empezar una
+partida no hay que esperar a que se construya.
 """
 from __future__ import annotations
 
-from ursina import Button, Entity, Func, Text, camera, color, window
+import math
+
+from ursina import Entity, Func, Vec3, camera, window
 
 from core.scene import Scene
+from ui import theme
+from world.camera_rig import set_lens
+
+WIDTH = 0.60
 
 
 class MenuScene(Scene):
     name = "menu"
 
     def on_enter(self, **kwargs) -> None:
+        self._build_backdrop()
         self.root = Entity(parent=camera.ui)
 
-        Entity(parent=self.root, model="quad",
-               color=color.rgba32(10, 14, 26, 255),
-               scale=(2.2, 1.2), z=0.2)
-
-        Text(parent=self.root, text="CAMIONES DEL SUR",
-             origin=(0, 0), position=(0, 0.30), scale=3.4,
-             color=color.rgb32(255, 200, 80))
-        Text(parent=self.root, text="Simulador de transporte",
-             origin=(0, 0), position=(0, 0.235), scale=1.2,
-             color=color.rgb32(160, 168, 185))
-
         has_save = self.app.saves.exists()
-
         opciones = []
         if has_save:
-            opciones.append(("Continuar partida", self._continue))
+            opciones.append(("Seguir la partida", self._continue))
         opciones.append(("Partida nueva", self._new_game))
         opciones.append(("Salir", self._quit))
 
+        alto = 0.300 + len(opciones) * 0.092
+        self.panel = Entity(parent=self.root)
+        theme.card(self.panel, 0, alto / 2, WIDTH, alto, radius=0.018, drop=0.012)
+        y, m = alto / 2, 0.050
+        theme.text(self.panel, "Camiones", m, y - 0.080, 3.7, theme.TITLE)
+        theme.text(self.panel, "del Sur", m, y - 0.158, 3.7, theme.TITLE, theme.BLUE)
+        theme.text(self.panel, "Lleva la carga por toda Colombia", m, y - 0.222, 1.2,
+                   tint=theme.MUTED)
+
+        hueso = theme.rgb((244, 239, 226))
         for i, (label, fn) in enumerate(opciones):
-            y = 0.08 - i * 0.10
-            btn = Button(parent=self.root, model="quad", text="",
-                         color=color.rgba32(34, 42, 66, 255),
-                         highlight_color=color.rgba32(58, 74, 112, 255),
-                         scale=(0.44, 0.075), position=(0, y), z=0.05)
-            btn.on_click = Func(fn)
-            Text(parent=self.root, text=label, origin=(0, 0),
-                 position=(0, y), scale=1.4, color=color.white, z=0.04)
+            yy = y - 0.262 - i * 0.092
+            principal = i == 0
+            theme.button(self.panel, m, yy, WIDTH - 2 * m, 0.070,
+                         theme.GOLD if principal else hueso, Func(fn),
+                         edge=theme.DARK_GOLD if principal else theme.EDGE)
+            theme.text(self.panel, label, WIDTH / 2, yy - 0.035, 1.35, theme.BOLD, align="center")
+        self._place_panel()
 
-        Text(parent=self.root,
-             text="W/S conducir   A/D girar   C cámara   F repostar   "
-                  "R reparar   T taller   J encargos",
-             origin=(0, 0), position=(0, -0.34), scale=0.9,
-             color=color.rgb32(130, 138, 158))
+    def _build_backdrop(self) -> None:
+        from domain.truck_physics import TruckPhysics
+        from world.truck_view import TruckView
 
-        if has_save:
-            Text(parent=self.root, text="Se encontró una partida guardada",
-                 origin=(0, 0), position=(0, -0.40), scale=0.9,
-                 color=color.rgb32(120, 200, 140))
+        self.world = self.app.get_world()
+        self.world.set_target(None)
+        self.city = self.app.content.city_list()[0]
+        physics = TruckPhysics(self.app.config.truck, bounds=self.app.config.world.bounds)
+        physics.place_at(self.city.x, self.city.z, 0.0)
+        primera = self.app.content.city(self.app.content.routes[0][1])
+        physics.face_towards(primera.x, primera.z)
+        self.truck_view = TruckView(physics)
+        self.angle = physics.heading + 38.0
+        self._move_camera(0.0)
+
+    def _move_camera(self, dt: float) -> None:
+        self.angle += dt * 2.4
+        rad = math.radians(self.angle)
+        set_lens(fov=52)
+        camera.position = Vec3(self.city.x + math.sin(rad) * 21.5, 5.2,
+                               self.city.z + math.cos(rad) * 21.5)
+        # Se mira un poco a un lado, para dejarle sitio a la tarjeta.
+        lado = Vec3(math.cos(rad), 0, -math.sin(rad)) * 5.4
+        meta = Vec3(self.city.x, 3.4, self.city.z) + lado
+        d = meta - camera.position
+        camera.rotation_y = math.degrees(math.atan2(d.x, d.z))
+        camera.rotation_x = math.degrees(math.atan2(-d.y, math.hypot(d.x, d.z)))
+        camera.rotation_z = 0.0
+
+    def _place_panel(self) -> None:
+        ancho = window.aspect_ratio
+        # A la izquierda si cabe con aire; si la ventana es angosta, al centro.
+        self.panel.x = -ancho / 2 + 0.10 if ancho > 1.5 else -WIDTH / 2
+
+    # ------------------------------------------------------------------
+    def on_update(self, dt: float) -> None:
+        self._move_camera(min(dt, 0.05))
+        self._place_panel()
 
     def _continue(self) -> None:
         self.app.scenes.go_to("drive", load_save=True)
@@ -74,4 +108,5 @@ class MenuScene(Scene):
 
     def on_exit(self) -> None:
         from ursina import destroy
+        destroy(self.truck_view)
         destroy(self.root)

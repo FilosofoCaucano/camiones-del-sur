@@ -12,10 +12,17 @@ from __future__ import annotations
 
 import math
 
-from ursina import Vec3, camera, mouse
+from ursina import Vec3, camera
 
 from config.settings import CameraConfig
 from domain.truck_physics import TruckPhysics
+
+
+def set_lens(**values) -> None:
+    """Cambia el lente (`fov`, `clip_plane_near`...). Sin ventana no hay lente que cambiar."""
+    if hasattr(camera, "lens"):
+        for name, value in values.items():
+            setattr(camera, name, value)
 
 
 class CameraRig:
@@ -24,10 +31,6 @@ class CameraRig:
         self.config = config
         self.modes = list(config.modes)
         self.mode_index = 0
-
-        # No se secuestra el cursor: no lo necesitamos y molesta.
-        mouse.locked = False
-        mouse.visible = True
 
         self._snap()
 
@@ -38,8 +41,7 @@ class CameraRig:
 
     def cycle(self) -> str:
         self.mode_index = (self.mode_index + 1) % len(self.modes)
-        if self.mode == "cockpit":
-            self._snap()
+        self._snap()
         return self.mode
 
     # ------------------------------------------------------------------
@@ -58,8 +60,10 @@ class CameraRig:
         fwd = self._forward()
 
         if self.mode == "cockpit":
-            # Dentro de la cabina, que está en +Z (delante del eje del camión).
-            return Vec3(p.x, 3.0, p.z) + fwd * 3.4
+            # Donde va la cabeza del conductor: se ve la trompa por delante.
+            # Las paredes de la cabina no estorban porque solo tienen cara de
+            # fuera, y desde dentro no se dibujan.
+            return Vec3(p.x, 3.25, p.z) + fwd * 1.9
 
         distance, height = self._params()
         # A más velocidad, la cámara se abre un poco: da sensación de arrastre.
@@ -70,7 +74,7 @@ class CameraRig:
         p = self.physics
         fwd = self._forward()
         if self.mode == "cockpit":
-            return Vec3(p.x, 3.0, p.z) + fwd * 30
+            return Vec3(p.x, 1.6, p.z) + fwd * 30
         return Vec3(p.x, self.config.look_height, p.z) + fwd * 6
 
     def _aim(self) -> None:
@@ -93,6 +97,7 @@ class CameraRig:
         camera.rotation_z = 0.0
 
     def _snap(self) -> None:
+        set_lens(fov=self.config.cockpit_fov if self.mode == "cockpit" else self.config.fov)
         camera.position = self._target_position()
         self._aim()
 

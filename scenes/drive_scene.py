@@ -27,7 +27,6 @@ from ui.hud import HUD
 from ui.jobboard import JobBoardPanel
 from ui.pause import PausePanel
 from ui.shop import ShopPanel
-from world.builder import WorldBuilder
 from world.camera_rig import CameraRig
 from world.truck_view import TruckView
 
@@ -43,8 +42,8 @@ class DriveScene(Scene):
         app.ctx = self.ctx
 
         # --- Mundo ---
-        # Mismo trazado que usan las colisiones: se lo pasamos, no lo recalcula.
-        self.world = WorldBuilder(app.content, app.config, layout=self.ctx.layout)
+        # Lo guarda la aplicación. Sale del mismo trazado que las colisiones.
+        self.world = app.get_world()
         self.truck_view = TruckView(self.ctx.truck)
         self.camera_rig = CameraRig(self.ctx.truck, app.config.camera)
 
@@ -89,6 +88,8 @@ class DriveScene(Scene):
         self._game_over_sub = self.ctx.bus.on(Events.FUEL_EMPTY, self._check_stuck)
         self.ctx.bus.emit(Events.GAME_STARTED)
 
+        self._job_shown = ()
+        self._point_to_job()
         self.truck_view.sync()
         self.camera_rig.update(0.0)
 
@@ -109,10 +110,27 @@ class DriveScene(Scene):
 
         self.shop.service_point = self.service_system.current
         self.hud.update(dt, self.service_system.current)
+        self._point_to_job()
 
         for panel in self.panels:
             if panel.is_open:
                 panel.refresh()
+
+    def _point_to_job(self) -> None:
+        """Columna de luz en la plaza a la que hay que ir, y franja de la carga."""
+        job = self.ctx.state.current_job
+        clave = None if job is None else (id(job), job.picked_up)
+        if clave == self._job_shown:
+            return
+        self._job_shown = clave
+        if job is None:
+            self.world.set_target(None)
+            self.truck_view.set_cargo(None)
+            return
+        self.world.set_target(job.end_pos if job.picked_up else job.start_pos,
+                              loading=not job.picked_up)
+        carga = next((c for c in self.ctx.content.cargo_list() if c.id == job.cargo_id), None)
+        self.truck_view.set_cargo(carga.color if job.picked_up and carga else None)
 
     # ------------------------------------------------------------------
     def on_input(self, key: str) -> None:
@@ -224,7 +242,7 @@ class DriveScene(Scene):
         for panel in self.panels:
             panel.destroy()
         destroy(self.truck_view)
-        self.world.destroy()
+        self.world.set_target(None)
 
         self.ctx.ui_blocking = False
         self.app.ctx = None
