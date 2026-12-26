@@ -51,8 +51,9 @@ class DriveScene(Scene):
         # --- Sistemas: el orden importa (input -> física -> consecuencias) ---
         self.job_system = JobSystem()
         self.service_system = ServiceSystem()
+        self.driving = DrivingSystem()
         self.systems = SystemRunner(self.ctx, [
-            DrivingSystem(),
+            self.driving,
             # Justo después de conducir: la física mueve, esto corrige.
             CollisionSystem(),
             FuelSystem(),
@@ -174,6 +175,9 @@ class DriveScene(Scene):
 
         elif key == "j":
             self.jobboard.open()
+
+        elif key == "i":
+            self.driving.cambiar_piloto(ctx)
 
         elif key == "k":
             self.job_system.abandon(ctx)

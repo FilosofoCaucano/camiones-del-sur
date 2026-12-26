@@ -16,6 +16,9 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).parent / "data"
 
+# Los mapas del juego. Las cargas y las mejoras son las mismas en todos.
+MAPAS = {"colombia": "cities.json", "valle": "valle.json"}
+
 
 class ContentError(Exception):
     """JSON de contenido inválido. El mensaje dice qué arreglar."""
@@ -92,6 +95,8 @@ class UpgradeDef:
 
 @dataclass
 class Content:
+    mapa: str = "colombia"
+    sea: str = "north"          # de qué lado queda el mar: north o west
     cities: dict[str, City] = field(default_factory=dict)
     routes: list[tuple[str, str]] = field(default_factory=list)
     stations: dict[str, FuelStation] = field(default_factory=dict)
@@ -176,13 +181,17 @@ def _read_json(filename: str) -> dict:
 # ---------------------------------------------------------------------------
 # Carga
 # ---------------------------------------------------------------------------
-def load_content() -> Content:
-    content = Content()
+def load_content(mapa: str = "colombia") -> Content:
+    archivo = MAPAS.get(mapa, MAPAS["colombia"])
+    content = Content(mapa=mapa if mapa in MAPAS else "colombia")
 
     # ---- Ciudades ----
-    raw = _read_json("cities.json")
-    for entry in _require(raw, "cities", "cities.json"):
-        where = f"cities.json / ciudad '{entry.get('id', '?')}'"
+    raw = _read_json(archivo)
+    content.sea = raw.get("sea", "north")
+    if content.sea not in ("north", "west"):
+        raise ContentError(f"{archivo}: 'sea' vale '{content.sea}' y solo se admite north o west")
+    for entry in _require(raw, "cities", archivo):
+        where = f"{archivo} / ciudad '{entry.get('id', '?')}'"
         cid = _require(entry, "id", where)
         if cid in content.cities:
             raise ContentError(f"{where}: el id '{cid}' esta repetido")
@@ -197,11 +206,11 @@ def load_content() -> Content:
         )
     if len(content.cities) < 2:
         raise ContentError(
-            "cities.json: hacen falta al menos 2 ciudades para poder generar trabajos")
+            f"{archivo}: hacen falta al menos 2 ciudades para poder generar trabajos")
 
     # ---- Rutas ----
     for pair in raw.get("routes", []):
-        where = f"cities.json / ruta {pair}"
+        where = f"{archivo} / ruta {pair}"
         if not isinstance(pair, (list, tuple)) or len(pair) != 2:
             raise ContentError(f"{where}: una ruta debe ser [id_ciudad_a, id_ciudad_b]")
         a, b = pair
@@ -214,7 +223,7 @@ def load_content() -> Content:
 
     # ---- Gasolineras ----
     for entry in raw.get("fuel_stations", []):
-        where = f"cities.json / gasolinera '{entry.get('id', '?')}'"
+        where = f"{archivo} / gasolinera '{entry.get('id', '?')}'"
         sid = _require(entry, "id", where)
         content.stations[sid] = FuelStation(
             id=sid,

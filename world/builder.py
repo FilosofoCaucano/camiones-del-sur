@@ -106,6 +106,7 @@ class WorldBuilder:
         n = 34
         paso = 2 * b / n
         rng = self.rng
+        mar = self.content.sea
         nodos = []
         for i in range(n + 1):
             fila = []
@@ -120,7 +121,7 @@ class WorldBuilder:
             v = (math.sin(x * 0.0121 + 1.3) + math.sin(z * 0.0143 - 0.7)
                  + math.sin((x + z) * 0.0087)) / 3.0
             base = P.mix(P.GRASS[0], P.GRASS[3] if v > 0 else P.GRASS[2], abs(v))
-            costa = max(0.0, min(1.0, (-z - 470) / 170))
+            costa = max(0.0, min(1.0, (-(z if mar == "north" else x) - 470) / 170))
             return P.shade(P.mix(base, P.SAND, costa * 0.75), rng.uniform(0.955, 1.045))
 
         for i in range(n):
@@ -131,8 +132,8 @@ class WorldBuilder:
                     z = sum(p[1] for p in tri) / 3
                     self.ground.flat(tri, 0.0, verde(x, z))
 
-        nature.draw_mountains(self.ground, b, rng)
-        nature.draw_sea(self.ground, b, rng)
+        nature.draw_mountains(self.ground, b, rng, mar)
+        nature.draw_sea(self.ground, b, rng, mar)
 
     # ------------------------------------------------------------------
     # Carreteras

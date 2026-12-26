@@ -13,17 +13,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pytest
+
 from config.settings import GameConfig
-from content.loader import load_content
+from content.loader import MAPAS, load_content
 from core.mathutils import dist2d
 from domain.collision import (BoxObstacle, CircleObstacle, CollisionWorld,
                               build_collision_world, truck_samples)
 from domain.layout import build_layout
 from domain.truck_physics import Controls, TruckModifiers, TruckPhysics
 
-CONTENT = load_content()
 CONFIG = GameConfig()
-LAYOUT = build_layout(CONTENT, CONFIG)
+# Lo que se le pide al mundo vale para todos los mapas del juego.
+MUNDOS = [(c, build_layout(c, CONFIG)) for c in map(load_content, MAPAS)]
+en_cada_mapa = pytest.mark.parametrize("CONTENT,LAYOUT", MUNDOS, ids=list(MAPAS))
 
 
 def nuevo_camion(x=0.0, z=0.0, heading=0.0, speed=0.0) -> TruckPhysics:
@@ -182,14 +185,16 @@ def test_el_empuje_esta_acotado():
 # ---------------------------------------------------------------------------
 # Integración con el mundo real
 # ---------------------------------------------------------------------------
-def test_el_mundo_genera_obstaculos():
+@en_cada_mapa
+def test_el_mundo_genera_obstaculos(CONTENT, LAYOUT):
     w = build_collision_world(LAYOUT, CONTENT, CONFIG)
     esperados = len(LAYOUT.buildings) + len(LAYOUT.trees) + len(LAYOUT.props)
     assert w.count == esperados
     assert w.count > 100, "el mundo debería tener bastantes obstáculos"
 
 
-def test_el_trazado_es_determinista():
+@en_cada_mapa
+def test_el_trazado_es_determinista(CONTENT, LAYOUT):
     """
     Regresión del bug que este diseño evita: si dibujo y colisiones calculan
     las posiciones por separado, aparecen muros invisibles.
@@ -200,7 +205,8 @@ def test_el_trazado_es_determinista():
     assert [x.height for x in a.buildings] == [x.height for x in b.buildings]
 
 
-def test_las_carreteras_estan_despejadas():
+@en_cada_mapa
+def test_las_carreteras_estan_despejadas(CONTENT, LAYOUT):
     """Conducir por el asfalto no puede chocar con nada."""
     from domain.roads import RoadNetwork
     w = build_collision_world(LAYOUT, CONTENT, CONFIG)
@@ -224,7 +230,8 @@ def test_las_carreteras_estan_despejadas():
     assert not bloqueos, f"obstáculos en mitad de la carretera: {bloqueos[:6]}"
 
 
-def test_las_zonas_de_entrega_estan_despejadas():
+@en_cada_mapa
+def test_las_zonas_de_entrega_estan_despejadas(CONTENT, LAYOUT):
     """
     Si un edificio cae sobre la plaza central, el encargo es imposible: hay
     que poder llegar al centro de la ciudad y pararse allí para cargar.
@@ -245,7 +252,8 @@ def test_las_zonas_de_entrega_estan_despejadas():
     assert not problemas, f"la plaza está bloqueada: {problemas[:6]}"
 
 
-def test_se_puede_llegar_conduciendo_al_centro_de_cada_ciudad():
+@en_cada_mapa
+def test_se_puede_llegar_conduciendo_al_centro_de_cada_ciudad(CONTENT, LAYOUT):
     """Comprobación de extremo a extremo: entrar por la carretera y parar."""
     from domain.roads import RoadNetwork
     w = build_collision_world(LAYOUT, CONTENT, CONFIG)
@@ -285,7 +293,8 @@ def test_se_puede_llegar_conduciendo_al_centro_de_cada_ciudad():
     assert not fallos, f"no se pudo llegar al centro de: {fallos}"
 
 
-def test_las_gasolineras_estan_al_borde_de_la_via():
+@en_cada_mapa
+def test_las_gasolineras_estan_al_borde_de_la_via(CONTENT, LAYOUT):
     """Dos tenían los surtidores en plena carretera y otra quedaba a 200 m de todas."""
     from domain.roads import RoadNetwork
     ancho = CONFIG.truck.road_half_width
@@ -299,17 +308,5 @@ def test_las_gasolineras_estan_al_borde_de_la_via():
                 assert d > ancho + 1.5, f"{p.kind} de {st.name} a {d:.1f} m del eje"
 
 
-# ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    fallos = 0
-    pruebas = [(n, f) for n, f in sorted(globals().items())
-               if n.startswith("test_") and callable(f)]
-    for nombre, fn in pruebas:
-        try:
-            fn()
-            print(f"  ok   {nombre}")
-        except Exception as e:
-            fallos += 1
-            print(f"  FALLA {nombre}: {type(e).__name__}: {e}")
-    print(f"\n{len(pruebas) - fallos}/{len(pruebas)} tests pasan")
-    sys.exit(1 if fallos else 0)
+    sys.exit(pytest.main([__file__, "-q"]))

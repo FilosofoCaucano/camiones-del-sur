@@ -38,10 +38,11 @@ HELP_DISTANCE = 90.0         # metros que se rueda antes de esconder la ayuda
 
 
 class HUD:
-    _MM_RANGE = 470.0        # metros del centro al borde del minimapa
 
     def __init__(self, ctx: GameContext):
         self.ctx = ctx
+        # Metros del centro al borde del minimapa: lo que haga falta para que quepan todos los pueblos.
+        self._mm_range = max(470.0, *(max(abs(c.x), abs(c.z)) + 50.0 for c in ctx.content.city_list()))
         self.root = Entity(parent=camera.ui, name="hud_root")
         self.left = Entity(parent=self.root)
         self.right = Entity(parent=self.root)
@@ -55,6 +56,7 @@ class HUD:
         self._build_job()
         self._build_minimap()
         self._build_speedometer()
+        self._build_network()
         self._build_prompt()
         self._build_help()
         self._anchor()
@@ -124,9 +126,11 @@ class HUD:
         self.mm_x, self.mm_y = s / 2, -s / 2
         fondo = Entity(parent=c, model="quad", scale=(s - 0.018, s - 0.018),
                        position=(self.mm_x, self.mm_y, -0.005), color=theme.rgb((206, 222, 176)))
-        # El mar, al norte.
-        Entity(parent=c, model="quad", scale=(s - 0.018, 0.020),
-               position=(self.mm_x, -0.019, -0.006), color=theme.rgb((130, 196, 214)))
+        # El mar: el Caribe arriba o el Pacífico a la izquierda.
+        norte = self.ctx.content.sea == "north"
+        Entity(parent=c, model="quad", scale=(s - 0.018, 0.020) if norte else (0.012, s - 0.018),
+               position=(self.mm_x, -0.019, -0.006) if norte else (0.015, self.mm_y, -0.006),
+               color=theme.rgb((130, 196, 214)))
         del fondo
 
         content: Content = self.ctx.content
@@ -180,6 +184,26 @@ class HUD:
                                     align="center")
         self.surface_text = theme.text(c, "", m, -0.092, 0.92, theme.BOLD)
 
+    def _build_network(self) -> None:
+        """Las 16 neuronas del piloto, encima del velocímetro. Se prenden según lo que piensa."""
+        w, h, m = 0.235, 0.088, 0.020
+        self.net = Entity(parent=self.right, enabled=False,
+                          position=(-self.mm_s - 0.022 - w, -0.5 + MARGIN + 0.112 + 0.026 + h, 0))
+        theme.card(self.net, 0, 0, w, h, tint=theme.NIGHT, edge=theme.rgb((6, 16, 54)))
+        theme.text(self.net, t("Maneja la red"), m, -0.024, 0.95, theme.BOLD, theme.WHITE)
+        paso = (w - 2 * m) / 8
+        self.neurons = [Entity(parent=self.net, model="circle", scale=0.0145, z=-0.02,
+                               x=m + paso * (i % 8 + 0.5), y=-0.047 - 0.022 * (i // 8))
+                        for i in range(16)]
+
+    def _update_network(self) -> None:
+        self.net.enabled = self.ctx.auto and self.ctx.piloto is not None
+        if self.net.enabled:
+            for punto, v in zip(self.neurons, self.ctx.piloto.red.neuronas):
+                # Dorado si dice que sí, azul claro si dice que no, apagado si le da igual.
+                tono = (255, 205, 74) if v > 0 else (112, 176, 255)
+                punto.color = theme.rgb(tuple(38 + (k - 38) * min(1.0, abs(v)) for k in tono))
+
     def _build_prompt(self) -> None:
         """Qué se puede hacer donde estás parado."""
         self.prompt = Entity(parent=self.root, position=(0, -0.335), enabled=False)
@@ -187,7 +211,7 @@ class HUD:
     def _build_help(self) -> None:
         self.help = Entity(parent=self.root, position=(-0.13, -0.5 + MARGIN + 0.052))
         filas = (t("W acelerar    S frenar    A y D girar    Mayús freno de mano"),
-                 t("J encargos    C cámara    P foto    F5 guardar    Esc pausa"))
+                 t("J encargos    I piloto automático    C cámara    P foto    F5 guardar    Esc pausa"))
         w = self.help_width = max(theme.text_width(f, theme.REGULAR, 0.95) for f in filas) + 0.05
         theme.card(self.help, -w / 2, 0.052, w, 0.078, tint=theme.NIGHT,
                    edge=theme.rgb((6, 16, 54)))
@@ -201,8 +225,8 @@ class HUD:
         # Z negativo es norte, y en pantalla el norte va arriba: de ahí el
         # signo negativo.
         half = self.mm_s / 2 - 0.014
-        u = max(-1.0, min(1.0, wx / self._MM_RANGE))
-        v = max(-1.0, min(1.0, -wz / self._MM_RANGE))
+        u = max(-1.0, min(1.0, wx / self._mm_range))
+        v = max(-1.0, min(1.0, -wz / self._mm_range))
         return self.mm_x + u * half, self.mm_y + v * half
 
     def _label_spots(self, content: Content) -> list[tuple[float, float]]:
@@ -282,6 +306,7 @@ class HUD:
 
         self._update_job()
         self._update_speed()
+        self._update_network()
         self._update_minimap()
         self._update_prompt(service_point)
         self._update_notifications(dt)

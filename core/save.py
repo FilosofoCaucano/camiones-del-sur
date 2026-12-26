@@ -44,10 +44,18 @@ class SaveManager:
     def exists(self) -> bool:
         return self.path.exists()
 
+    def map(self) -> str:
+        """El mapa de la partida guardada. Las de antes no lo decían: eran de Colombia."""
+        try:
+            return str(json.loads(self.path.read_text(encoding="utf-8")).get("map", "colombia"))
+        except (OSError, ValueError, AttributeError):
+            return "colombia"
+
     # ------------------------------------------------------------------
     def save(self, ctx) -> bool:
         data = {
             "version": SAVE_VERSION,
+            "map": ctx.content.mapa,
             "state": ctx.state.to_dict(),
             "truck": {
                 "x": ctx.truck.x,

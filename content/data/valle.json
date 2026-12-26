@@ -1,0 +1,27 @@
+{
+  "_comment": "El mapa de Carga Brava (github.com/FilosofoCaucano/carga-brava), el del Valle del Cauca, a la escala de este juego. Se edita igual que cities.json. sea = lado del mar.",
+  "name": "Valle del Cauca",
+  "sea": "west",
+  "cities": [
+    {"id": "tulua", "name": "Tuluá", "pos": [62, 0, 330], "color": [0.1, 0.45, 0.85], "size": 1.0, "fuel_price": 2.0, "services": ["fuel", "repair", "shop"]},
+    {"id": "bugalagrande", "name": "Bugalagrande", "pos": [88, 0, -330], "color": [0.36, 0.61, 0.82], "size": 0.8, "fuel_price": 2.1, "services": ["fuel", "repair"]},
+    {"id": "sevilla", "name": "Sevilla", "pos": [430, 0, 20], "color": [0.78, 0.27, 0.18], "size": 0.9, "fuel_price": 2.3, "services": ["fuel", "repair", "shop"]},
+    {"id": "riofrio", "name": "Riofrío", "pos": [-120, 0, 330], "color": [0.49, 0.25, 0.48], "size": 0.75, "fuel_price": 2.1, "services": ["fuel"]},
+    {"id": "calima", "name": "Calima", "pos": [-300, 0, -90], "color": [0.18, 0.54, 0.54], "size": 0.8, "fuel_price": 2.2, "services": ["fuel", "repair"]},
+    {"id": "buenaventura", "name": "Buenaventura", "pos": [-500, 0, 150], "color": [0.1, 0.55, 0.6], "size": 0.95, "fuel_price": 1.9, "services": ["fuel", "repair", "shop"]}
+  ],
+  "routes": [
+    ["tulua", "bugalagrande"],
+    ["tulua", "sevilla"],
+    ["bugalagrande", "sevilla"],
+    ["tulua", "riofrio"],
+    ["riofrio", "calima"],
+    ["calima", "buenaventura"]
+  ],
+  "fuel_stations": [
+    {"id": "est_recta", "name": "La Recta", "pos": [55, 0, -14], "fuel_price": 2.2},
+    {"id": "est_piedemonte", "name": "Piedemonte", "pos": [259, 0, 191], "fuel_price": 2.3},
+    {"id": "est_balcon", "name": "El Balcón", "pos": [227, 0, -158], "fuel_price": 2.4},
+    {"id": "est_lago", "name": "El Lago", "pos": [-250, 0, 78], "fuel_price": 2.3}
+  ]
+}

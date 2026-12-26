@@ -6,7 +6,7 @@ imagen. Sirve para comprobar de un vistazo lo que ningún test unitario
 detecta: que los colores salen bien, que las carreteras tienen sus líneas y
 que el tablero se lee.
 
-    python tests/screenshot.py [salida.png] [conduciendo | menu | encargos | taller | pausa] [es | en | pt]
+    python tests/screenshot.py [salida.png] [conduciendo | menu | encargos | taller | pausa | piloto] [es | en | pt] [colombia | valle]
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 DEST = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("captura.png")
 SHOT = sys.argv[2] if len(sys.argv) > 2 else "conduciendo"
 LANG = sys.argv[3] if len(sys.argv) > 3 else "es"
+MAPA = sys.argv[4] if len(sys.argv) > 4 else "colombia"
 SIZE = (1280, 720)
 
 
@@ -33,6 +34,7 @@ def main() -> int:
     # Una partida aparte: la foto no debe tocar la tuya.
     game.saves.path = DEST.resolve().with_suffix(".savegame.json")
     game.config.window.width, game.config.window.height = SIZE
+    game.use_map(MAPA)
     game._setup_window()
     game._register_scenes()
     base = application.base
@@ -60,6 +62,12 @@ def main() -> int:
         elif SHOT == "pausa":
             scene.on_input("escape")
             frames(5)
+        elif SHOT == "piloto":
+            # Maneja la red: sale de la primera ciudad, cargada, y se la mira en plena vía.
+            scene.job_system.accept(ctx, 0)
+            ctx.state.current_job.picked_up = True
+            scene.on_input("i")
+            frames(900)
         elif SHOT == "taller":
             ctx.state.add_money(950, reason="foto")
             ctx.state.condition = 78.0
