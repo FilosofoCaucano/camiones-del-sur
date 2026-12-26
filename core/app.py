@@ -40,7 +40,7 @@ class Game:
 
         # El contenido se carga ANTES de abrir la ventana: si un JSON está mal,
         # el error se ve en la consola y no detrás de una ventana en negro.
-        self.content: Content = load_content()
+        self.content: Content = load_content(self.saves.map())
 
     # ------------------------------------------------------------------
     def _setup_window(self, window_type: str = "onscreen") -> None:
@@ -73,6 +73,15 @@ class Game:
             from world.builder import WorldBuilder
             self._world = WorldBuilder(self.content, self.config)
         return self._world
+
+    def use_map(self, mapa: str) -> None:
+        """Cambia de mapa. Rehacer el mundo tarda cerca de un segundo."""
+        if mapa == self.content.mapa:
+            return
+        self.content = load_content(mapa)
+        if self._world is not None:
+            self._world.destroy()
+            self._world = None
 
     # ------------------------------------------------------------------
     def run(self) -> None:

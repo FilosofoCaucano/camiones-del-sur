@@ -6,9 +6,9 @@
 
 **[Bájalo para Windows](https://github.com/FilosofoCaucano/camiones-del-sur/releases/latest/download/CamionesDelSur.exe)**, sin instalar nada. También puedes leer [la historia del proyecto, con imágenes](https://main.dvp96gnnlun1.amplifyapp.com/proyectos/camiones-del-sur.html).
 
-> **English:** A 3D truck-driving game built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The whole low-poly country is written by code as a few meshes, with no model files. The game speaks English, Spanish and Portuguese: it opens in the language of the computer, and the *ES EN PT* buttons in the menu change it. The rest of this page is in Spanish.
+> **English:** A 3D truck-driving game built with Python and Ursina: take a job, load the cargo, deliver it on time and upgrade the truck. The game rules live in a pure `domain/` layer that is tested without opening a window. The whole low-poly country is written by code as a few meshes, with no model files. Press *I* and a small neural network takes the wheel: it learned to drive by imitation and neuroevolution, and it delivered 119 of 120 jobs on two maps it had never seen ([how it works](#el-piloto-automático-es-una-red-neuronal), in Spanish). The game speaks English, Spanish and Portuguese: it opens in the language of the computer, and the *ES EN PT* buttons in the menu change it. The rest of this page is in Spanish.
 
-> **Português:** Um jogo de caminhões em 3D feito com Python e Ursina: aceite um frete, busque a carga, entregue no prazo e melhore o caminhão. O jogo fala português, espanhol e inglês: abre no idioma do computador, e os botões *ES EN PT* do menu o trocam. O resto desta página está em espanhol.
+> **Português:** Um jogo de caminhões em 3D feito com Python e Ursina: aceite um frete, busque a carga, entregue no prazo e melhore o caminhão. Aperte *I* e uma pequena rede neural assume o volante: aprendeu a dirigir por imitação e neuroevolução. O jogo fala português, espanhol e inglês: abre no idioma do computador, e os botões *ES EN PT* do menu o trocam. O resto desta página está em espanhol.
 
 ![El camión llega a Bogotá con la carga; al fondo, la columna de luz que marca la plaza](docs/captura.jpg)
 
@@ -44,10 +44,13 @@ python main.py
 | `R` | Reparar (parado en un taller) |
 | `T` | Abrir el taller de mejoras |
 | `J` | Ver los encargos disponibles |
+| `I` | Entregarle el volante a la red neuronal, o quitárselo |
 | `K` | Abandonar el encargo actual (con multa) |
 | `F5` | Guardar |
 | `P` | Tomar una foto |
 | `ESC` | Pausa |
+
+En el menú se escoge el mapa: **Colombia** o **Valle del Cauca**, que es el de [Carga Brava](https://github.com/FilosofoCaucano/carga-brava) a la escala de este juego.
 
 ### El ciclo de juego
 
@@ -60,6 +63,30 @@ python main.py
 Cuidado con la gasolina: el consumo sube con la velocidad, con el peso y si vas campo a través. Si te quedas tirado sin dinero, una grúa te lleva a la gasolinera más cercana.
 
 Y cuidado con lo que te encuentras: edificios, árboles y surtidores son **sólidos**. Un roce en diagonal apenas frena, pero empotrarte de morro para el camión en seco y le hace daño — y llegar con el camión destrozado te recorta el pago. Un árbol duele bastante menos que un edificio.
+
+---
+
+## El piloto automático es una red neuronal
+
+![La red maneja de Tuluá a Sevilla; en el tablero se encienden sus 16 neuronas](docs/piloto.jpg)
+
+Con `I`, el camión se maneja solo hasta entregar el encargo. Por dónde ir lo decide un algoritmo clásico, el camino más corto por las carreteras. **Cómo manejar** lo decide una red de 306 pesos, que mira 16 números (dónde está la vía más adelante, la velocidad, la carga, lo que falta) y mueve el volante y el pedal.
+
+Aprendió en dos etapas, con [`ia/entrenar.py`](ia/entrenar.py) y solo numpy:
+
+1. **Imitación.** Copia a un chofer de reglas que apunta a la vía y frena en las curvas.
+2. **Neuroevolución.** CMA-ES prueba 48 redes por generación en rutas inventadas y se queda con las que mejor manejan. Bastaron 180 generaciones.
+
+Los mapas del juego no aparecen en la escuela: son el examen. Son 60 encargos completos en cada uno, con choques, daño y reloj ([`ia/examen.py`](ia/examen.py)):
+
+| Mapa | Quién maneja | Entregas a tiempo | Choques por encargo | Estado del camión al llegar |
+|---|---|---:|---:|---:|
+| Colombia | **La red** | **100 %** | **0,07** | **100 %** |
+| | El chofer de reglas | 78 % | 9,03 | 76 % |
+| Valle del Cauca | **La red** | **98 %** | **1,00** | **96 %** |
+| | El chofer de reglas | 83 % | 11,17 | 78 % |
+
+El único encargo que la red no entregó, de los 120, fue uno del Valle: se quedó atascada en Riofrío.
 
 ---
 
@@ -84,6 +111,7 @@ domain/            REGLAS PURAS — no importa ursina, se testea sin ventana
   truck_physics.py conducción
   jobs.py          generación de encargos y cálculo de pagos
   roads.py         red de carreteras
+  piloto.py        la red neuronal que maneja, y la ruta que sigue
   layout.py        dónde va cada edificio y cada árbol
   collision.py     obstáculos, rejilla espacial y resolución de choques
 
@@ -103,7 +131,10 @@ ui/                tablero y paneles
   theme.py  hud.py  panel.py  shop.py  jobboard.py  pause.py
 
 content/data/      CONTENIDO EN JSON — editable sin programar
-  cities.json  cargo.json  upgrades.json
+  cities.json  valle.json  cargo.json  upgrades.json  piloto.json
+
+ia/                LA ESCUELA DE MANEJO
+  entrenar.py  examen.py
 
 tests/
 ```
@@ -116,7 +147,7 @@ tests/
 
 ### Añadir una ciudad
 
-Edita `content/data/cities.json`:
+Edita `content/data/cities.json`, o `valle.json` para el otro mapa:
 
 ```json
 {

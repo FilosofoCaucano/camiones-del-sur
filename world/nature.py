@@ -160,9 +160,9 @@ def _on_square(t: float, half: float) -> tuple[float, float]:
     return [(k, half), (half, -k), (-k, -half), (-half, k)][lado]
 
 
-def draw_mountains(m: MeshBuilder, bounds: float, rng) -> None:
+def draw_mountains(m: MeshBuilder, bounds: float, rng, sea: str = "north") -> None:
     """
-    Cordilleras alrededor del mapa, menos al norte, donde está el mar.
+    Cordilleras alrededor del mapa, menos del lado del mar.
 
     Son anillos cuadrados cada vez más altos: lomas verdes, monte y, al fondo,
     picos azules con nieve.
@@ -179,11 +179,9 @@ def draw_mountains(m: MeshBuilder, bounds: float, rng) -> None:
 
     def costa(t):
         """0 en el tramo del mar y 1 en el resto, con paso suave."""
-        # El lado norte (Z negativo) es t entre 2 y 3.
-        if 2.0 <= t <= 3.0:
-            return 0.0
-        d = min(abs(t - 2.0), abs(t - 3.0))
-        return min(1.0, d / 0.22)
+        # El lado norte (Z negativo) es t entre 2 y 3; el occidente (X negativo), entre 3 y 4.
+        d = (t - (2.0 if sea == "north" else 3.0)) % 4.0
+        return 0.0 if d <= 1.0 else min(1.0, min(d - 1.0, 4.0 - d) / 0.22)
 
     filas = []
     for salto, bajo, alto in anillos:
@@ -217,19 +215,22 @@ def draw_mountains(m: MeshBuilder, bounds: float, rng) -> None:
                 m.face(tri, P.shade(color, rng.uniform(0.93, 1.07)), abajo)
 
 
-def draw_sea(m: MeshBuilder, bounds: float, rng) -> None:
-    """Playa y mar Caribe, más allá del límite norte."""
+def draw_sea(m: MeshBuilder, bounds: float, rng, sea: str = "north") -> None:
+    """Playa y mar, más allá del límite: el Caribe al norte o el Pacífico al occidente."""
+    def flat(puntos, y, color):
+        m.flat(puntos if sea == "north" else [(z, -x) for x, z in puntos], y, color)
+
     n, ancho = 26, bounds * 2.7
     orilla = [(-ancho + 2 * ancho * i / n, -(bounds + 46 + 12 * math.sin(i * 0.9)
                                             + rng.uniform(-6, 6))) for i in range(n + 1)]
     for i in range(n):
         (x0, z0), (x1, z1) = orilla[i], orilla[i + 1]
-        m.flat(((x0, -bounds + 2), (x1, -bounds + 2), (x1, z1), (x0, z0)), -0.04,
+        flat(((x0, -bounds + 2), (x1, -bounds + 2), (x1, z1), (x0, z0)), -0.04,
                P.shade(P.SAND, rng.uniform(0.96, 1.04)))
-        m.flat(((x0, z0 + 3), (x1, z1 + 3), (x1, z1 - 3), (x0, z0 - 3)), -0.02, (246, 250, 246))
+        flat(((x0, z0 + 3), (x1, z1 + 3), (x1, z1 - 3), (x0, z0 - 3)), -0.02, (246, 250, 246))
         for k, (a, b) in enumerate(((0, 60), (60, 200), (200, 520), (520, 1500))):
             c = P.mix((94, 196, 200), P.SEA, min(1.0, k / 2.0))
-            m.flat(((x0, z0 - a), (x1, z1 - a), (x1, z1 - b), (x0, z0 - b)), -0.03,
+            flat(((x0, z0 - a), (x1, z1 - a), (x1, z1 - b), (x0, z0 - b)), -0.03,
                    P.shade(c, rng.uniform(0.95, 1.05)))
 
 

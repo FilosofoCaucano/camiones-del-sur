@@ -134,3 +134,33 @@ def test_los_nombres_del_minimapa_caben_en_el_recuadro(game):
             assert -hud.mm_s < y < 0
     finally:
         hud.destroy()
+
+
+@pytest.mark.parametrize("sea,eje", [("north", 2), ("west", 0)])
+def test_el_mar_queda_del_lado_que_dice_el_mapa(sea, eje):
+    m = MeshBuilder()
+    nature.draw_sea(m, 646, random.Random(1), sea)
+    assert max(p[eje] for p in puntos(m)) <= -640
+    alto = MeshBuilder()
+    nature.draw_mountains(alto, 646, random.Random(1), sea)
+    otro = 2 - eje
+    frente = [p for p in puntos(alto) if p[eje] < -700 and abs(p[otro]) < 500]
+    assert all(p[1] < 1 for p in frente), "hay montañas en el mar"
+
+
+def test_se_puede_cambiar_de_mapa(game):
+    """El menú cambia de Colombia al Valle, y la partida guardada recuerda cuál era."""
+    from core.context import create_context
+
+    colombia = game.get_world()
+    try:
+        game.use_map("valle")
+        valle = game.get_world()
+        assert valle is not colombia and valle.triangle_count < 180_000
+        assert [c.name for c in game.content.city_list()][0] == "Tuluá"
+        game.saves.path = game.saves.path.with_name("prueba_mapa.json")
+        assert game.saves.save(create_context(game.config, game.content, game.bus))
+        assert game.saves.map() == "valle"
+    finally:
+        game.saves.delete()
+        game.use_map("colombia")

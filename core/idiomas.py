@@ -79,6 +79,14 @@ def decimal(numero: float) -> str:
 # español: (inglés, portugués)
 TEXTOS: dict[str, tuple[str, str]] = {
     # El menú
+    "De los cafetales al Pacífico": ("From the coffee hills to the Pacific", "Dos cafezais ao Pacífico"),
+    "Maneja la red neuronal": ("The neural network is driving", "A rede neural está dirigindo"),
+    "Maneja la red": ("Network driving", "A rede dirige"),
+    "Vuelves a manejar tú": ("You are driving again", "Você voltou a dirigir"),
+    "Escoge primero un encargo, con J": ("Choose a job first, with J", "Escolha primeiro um frete, com J"),
+    "La red arranca desde la vía": ("The network starts from the road", "A rede começa na estrada"),
+    "Listo el encargo: el volante es tuyo": ("Job done: the wheel is yours", "Frete entregue: o volante é seu"),
+    "No hay carretera hasta allá": ("No road goes there", "Não há estrada até lá"),
     "Lleva la carga por toda Colombia": ("Haul cargo all over Colombia", "Leve a carga por toda a Colômbia"),
     "Seguir la partida": ("Continue", "Continuar o jogo"),
     "Partida nueva": ("New game", "Novo jogo"),
@@ -105,9 +113,9 @@ TEXTOS: dict[str, tuple[str, str]] = {
     "W acelerar    S frenar    A y D girar    Mayús freno de mano": (
         "W accelerate    S brake    A and D steer    Shift handbrake",
         "W acelerar    S frear    A e D virar    Shift freio de mão"),
-    "J encargos    C cámara    P foto    F5 guardar    Esc pausa": (
-        "J jobs    C camera    P photo    F5 save    Esc pause",
-        "J fretes    C câmera    P foto    F5 salvar    Esc pausa"),
+    "J encargos    I piloto automático    C cámara    P foto    F5 guardar    Esc pausa": (
+        "J jobs    I autopilot    C camera    P photo    F5 save    Esc pause",
+        "J fretes    I piloto automático    C câmera    P foto    F5 salvar    Esc pausa"),
     # Los encargos
     "Haz clic en uno para aceptarlo. J o Esc para cerrar.": (
         "Click one to accept it. J or Esc to close.", "Clique em um para aceitar. J ou Esc para fechar."),

@@ -21,6 +21,7 @@ from content.loader import Content
 from core.events import EventBus
 from domain.collision import CollisionWorld, build_collision_world
 from domain.layout import WorldLayout, build_layout
+from domain.piloto import Piloto
 from domain.roads import RoadNetwork
 from domain.state import GameState
 from domain.truck_physics import Controls, TruckModifiers, TruckPhysics
@@ -41,6 +42,10 @@ class GameContext:
     # Se refrescan cada frame; los sistemas leen y escriben aquí.
     controls: Controls = field(default_factory=Controls)
     mods: TruckModifiers = field(default_factory=TruckModifiers)
+
+    # El piloto automático: la red se carga la primera vez que se usa.
+    piloto: Piloto | None = None
+    auto: bool = False
 
     paused: bool = False
     ui_blocking: bool = False    # hay un panel abierto: no se conduce
